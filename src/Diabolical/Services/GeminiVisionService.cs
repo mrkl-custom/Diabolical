@@ -6,29 +6,30 @@ using Diabolical.Models;
 namespace Diabolical.Services;
 
 /// <summary>
-/// Sends a cropped item-tooltip screenshot to Gemini 2.5 Flash and parses the strict-JSON
-/// response into a ParsedItemExtraction. No SDK — direct REST call per CLAUDE.md.
+/// Sends a cropped item-tooltip screenshot to a configured Gemini Flash model and parses the
+/// strict-JSON response into a ParsedItemExtraction. No SDK — direct REST call per CLAUDE.md.
 /// </summary>
 public class GeminiVisionService : IVisionService
 {
-    private const string Model = "gemini-2.5-flash";
     private const string ApiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/models";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _httpClient;
     private readonly string _apiKey;
+    private readonly string _model;
     private readonly string _prompt;
 
     public GeminiVisionService(HttpClient httpClient, GeminiSettings settings, string prompt)
-        : this(httpClient, settings.ApiKey, prompt)
+        : this(httpClient, settings.ApiKey, settings.Model, prompt)
     {
     }
 
-    public GeminiVisionService(HttpClient httpClient, string apiKey, string prompt)
+    public GeminiVisionService(HttpClient httpClient, string apiKey, string model, string prompt)
     {
         _httpClient = httpClient;
         _apiKey = apiKey;
+        _model = model;
         _prompt = prompt;
     }
 
@@ -55,7 +56,7 @@ public class GeminiVisionService : IVisionService
         HttpResponseMessage response;
         try
         {
-            var requestUrl = $"{ApiBaseUrl}/{Model}:generateContent";
+            var requestUrl = $"{ApiBaseUrl}/{_model}:generateContent";
             using var requestMessage = new HttpRequestMessage(HttpMethod.Post, requestUrl)
             {
                 Content = JsonContent.Create(request, options: JsonOptions)

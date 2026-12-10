@@ -13,7 +13,7 @@ public class GeminiVisionServiceTests
     {
         var handler = new FakeHttpMessageHandler(statusCode, responseBody);
         var httpClient = new HttpClient(handler);
-        return new GeminiVisionService(httpClient, apiKey: "test-key", prompt: Prompt);
+        return new GeminiVisionService(httpClient, apiKey: "test-key", model: "gemini-3.5-flash-lite", prompt: Prompt);
     }
 
     private static string WrapAsGeminiEnvelope(string innerText)
