@@ -32,7 +32,7 @@ public class OllamaSettings
 public class GrokSettings
 {
     public string ApiKey { get; set; } = string.Empty;
-    public string Model { get; set; } = "grok-2-vision-1212";
+    public string Model { get; set; } = "grok-4.3";
 }
 
 public class MistralSettings
