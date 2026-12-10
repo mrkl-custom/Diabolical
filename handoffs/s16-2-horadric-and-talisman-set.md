@@ -42,6 +42,10 @@ set each item belongs to or feeds.
    round-trip with the fields set, and parser handling of the new
    extraction fields.
 
+## Verification
+Verify prompt changes against the local Ollama model first (the primary
+provider, `qwen3-vl:8b` by default). Cloud providers are optional checks.
+
 ## Open points to verify with real screenshots
 - Exact wording/position of the set name on a Charm tooltip, and whether
   a Seal ever names a single set of its own (if a Seal only lists bonuses

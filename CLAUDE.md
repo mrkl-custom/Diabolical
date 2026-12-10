@@ -40,6 +40,11 @@ over robustness, scalability, or high-availability concerns.
 No fallback LLM providers needed (hobby scope) — if a provider is
 rate-limited, just wait and retry.
 
+**Provider priority:** the local Ollama model is the primary, day-to-day
+provider; testing and prompt verification go through it first. Gemini,
+Grok and Mistral are kept working but are secondary (mostly a curiosity
+for comparison), so they never drive a design or prompt decision.
+
 ## UX Feedback
 - **Status indicator** — the existing "Vision Provider" status box (dot +
   text) doubles as an activity indicator, not just a connectivity check.
@@ -484,6 +489,14 @@ register the same global hotkeys, and the second instance will fail.
     re-parsing free text. Both default to empty/false so older character
     files deserialize unchanged. Horadric items are seasonal for now; if
     Blizzard removes them, the field simply stays `false`.
+  - **Ollama is the primary provider** (J, 2026-12-10); cloud providers
+    are secondary. Prompt changes are verified against Ollama first.
+  - **Ollama default model resolved: `qwen3-vl:8b`** (the tag the example
+    file already ships). Nov 2026 local benchmarks still put it first
+    for OCR-style text reading at ~5.5 GB VRAM. `qwen3.5:9b` is a
+    candidate worth A/B testing (similar VRAM, roughly 2-3x faster, a
+    bit less accurate on text), and `qwen3-vl:4b` is the low-VRAM
+    fallback if D4 and the model don't fit on the GPU together.
   - **Gemini model is configurable** (`Gemini.Model`), like Grok/Mistral/
     Ollama, instead of hardcoded `gemini-2.5-flash` — Gemini 2.5 Flash
     returns 404 for new API keys since July 2026, and Google's current
@@ -500,10 +513,6 @@ register the same global hotkeys, and the second instance will fail.
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.
-- **Qwen3-VL model size** (4B vs 2B vs other) pending confirmation from
-  real-world testing before `appsettings.example.json`'s default model
-  tag is finalized. Note: the example file currently ships `qwen3-vl:8b`,
-  so either confirm 8B or change the example to match the decision.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
