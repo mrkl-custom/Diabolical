@@ -20,7 +20,9 @@
         ],
         "sockets": [],
         "transfigured": false,
-        "modifiable": true
+        "modifiable": true,
+        "horadric": false,
+        "talismanSet": ""
       }
     ],
     "weapon": [
@@ -38,7 +40,29 @@
         "specialEffects": ["Aspect of Disobedience"],
         "sockets": ["Empty Socket"],
         "transfigured": false,
-        "modifiable": true
+        "modifiable": true,
+        "horadric": false,
+        "talismanSet": ""
+      }
+    ],
+    "ring": [
+      {
+        "name": "Example Band of Illustration",
+        "itemType": "Ancestral Horadric Legendary Ring",
+        "rarity": "Legendary",
+        "quality": "Ancestral",
+        "itemPower": 925,
+        "masterworkingQuality": 12,
+        "affixes": [
+          { "text": "+88 Intelligence", "greaterAffix": false },
+          { "text": "+1 Set Count to Example Covenant of Illustration", "greaterAffix": false }
+        ],
+        "specialEffects": [],
+        "sockets": [],
+        "transfigured": false,
+        "modifiable": true,
+        "horadric": true,
+        "talismanSet": "Example Covenant of Illustration"
       }
     ]
   }

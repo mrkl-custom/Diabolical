@@ -477,6 +477,70 @@ register the same global hotkeys, and the second instance will fail.
   fix grounded in facts, not a data-shape fix. No code guarantees
   vision-model reliability here; this raises the ceiling, it doesn't
   eliminate misses.
+- **Extraction prompt rewritten for weaker vision models** (2026-07-11).
+  Gemini handled the previous ~280-line prompt fine, but Mistral and the
+  local Ollama model kept missing sockets (or seeing only one of two) and
+  Greater Affixes — the guidance for those two tasks was buried in dense
+  inline schema comments and five long examples. The rewrite (~150 lines)
+  keeps the schema and all hardening rules from the entries above, but
+  restructures: a fixed top-to-bottom tooltip-layout map first (so the
+  model knows *where* the socket block sits), then dedicated GREATER
+  AFFIXES and SOCKETS sections with imperative scan instructions, then
+  one combined example (Greater Affix + two identical gem sockets)
+  replacing the previous five. Two new mechanisms: a cross-check rule
+  (sunburst-glyph count after the item name must equal the number of
+  `greaterAffix: true` lines — the tooltip provides this verification
+  signal for free) and a three-item pre-output checklist covering the
+  known failure modes. Also swapped the `⊛` glyph for ASCII `*` so the
+  prompt is plain ASCII throughout. Schema unchanged; parser untouched.
+- **Prompt examples must be fictional items** (2026-07-11). The rewrite
+  above initially reused a real item (Bonebreaker of Channeling) as its
+  worked example — and when the user then scanned that exact item, the
+  local model regurgitated the example's (edited, wrong) affix list and
+  GA flags instead of reading the screenshot: example-anchoring is a real
+  failure mode for weaker vision models. The example is now an obviously
+  made-up item ("Example Sword of Illustration") with placeholder-looking
+  numbers, framed with an explicit "format illustration only — never
+  reuse its values" warning, and the pre-output checklist gained a
+  "nothing carried over from the example" item. Same pass also sharpened
+  the two weak-model failure modes from live testing: the GA bullet is
+  described as the exact same orange sunburst glyph that repeats after
+  the item name (not a generic "star vs dot"), and socket lines are
+  distinguished from affixes by position (only after the special-effect
+  paragraphs) and icon size (large gem/skull picture vs. small diamond
+  bullet), with an explicit "never add socket lines to affixes" rule —
+  Mistral had been lumping the two gem lines into the affix list.
+- **Per-affix `bullet` scratch field added to the prompt's output schema**
+  (2026-07-11) after the local model, now reading all affix lines, still
+  misassigned GA flags — it flagged a tempered line (blue icon) as a GA,
+  most likely because tempered rolls render their numbers orange just
+  like GA lines do. Each affix object in the model's JSON now requires a
+  `"bullet"` field (`"grey-diamond" | "blue-square" | "orange-sunburst"`)
+  that must be identified BEFORE setting `greaterAffix` (true iff
+  orange-sunburst), plus an explicit "number color is NOT a signal" rule.
+  The app ignores the field entirely — `System.Text.Json` skips unknown
+  properties by default, so `ItemAffix` needed no change; it exists purely
+  as forced structured inspection inside the JSON output (a
+  chain-of-thought the strict-JSON-only format otherwise forbids). A
+  regression test pins the tolerated-unknown-property behavior. Same
+  pass: socket hunting got a positional landmark ("socket lines sit in
+  the gap between the last special-effect paragraph and 'Requires
+  Level'"), and the "strip a leading `Imprinted:` prefix" instruction —
+  which weaker models ignore — is now enforced deterministically in
+  `ExtractionJsonParser` instead of trusted to the prompt.
+- **Ollama requests now set explicit `options` (`num_ctx: 8192`,
+  `temperature: 0`)** (2026-07-11). Root cause of the local model
+  "ignoring" prompt instructions (missed sockets, schema fields never
+  emitted, run-to-run inconsistency): the extraction prompt alone
+  measures 2,214 tokens (verified via `prompt_eval_count`), plus ~650
+  vision tokens per tooltip screenshot plus the JSON output — at or past
+  Ollama's default context window (2048–4096 depending on version), and
+  Ollama truncates silently on overflow. No `options` were being sent at
+  all, so the default always applied. Temperature 0 additionally makes
+  extraction deterministic. Same investigation found the local config was
+  still pointing at `qwen2.5vl:3b` (older generation) even though
+  `qwen3-vl:8b` — the family this project planned for — was already
+  pulled; config switched to `qwen3-vl:8b` for testing.
 - **Runtime and vision provider refresh** (2026-12-10), after the project
   sat idle since July 2026:
   - **Retargeted both projects from `net8.0-windows` to
@@ -575,11 +639,44 @@ register the same global hotkeys, and the second instance will fail.
   - The Season 15 "Crafted" tag on Cube-upgraded Mythics is already on the
     prompt's ignore list — no change. No new slots, rarities, or Item
     Power changes found in Seasons 15–16.
+- **Horadric items and Talisman set tracking implemented** (S16-2,
+  2026-12-10). `EquipmentItem`/`ParsedItemExtraction` gained
+  `horadric: bool` and `talismanSet: string` per the field notes above
+  (both default `false`/`""`, so a pre-Season-16 character file loads
+  unchanged). The extraction prompt gained a dedicated HORADRIC ITEMS AND
+  TALISMAN SETS section plus two new worked examples (a Horadric ring, a
+  set Charm), matching the GREATER AFFIXES/SOCKETS section style from the
+  July 2026 "weak-model-friendly structure" rewrite. The per-affix
+  `"bullet"` scratch field (extraction-only, never stored — see that same
+  rewrite's follow-up entries) gained a fourth value, `"green-horadric"`,
+  so the model's forced bullet-classification step stays accurate for a
+  Horadric line without it ever touching the stored schema. Seal handling
+  follows the field notes literally: `talismanSet` stays `""` whenever a
+  Seal lists "Charm Set Bonus" affixes for multiple sets instead of
+  naming one set of its own. `ReviewEditDialog` and `ItemDetailsDialog`
+  gained a Talisman Set field and a Horadric checkbox/flag; Quick Copy,
+  export, and `SerializeItem` needed no code change since all three
+  serialize `EquipmentItem` generically. Verified structurally against
+  the live Ollama `qwen3-vl:8b`: the updated prompt (~14.2k chars) sends
+  4,815 prompt tokens, comfortably inside `num_ctx: 8192`, and the model
+  returns schema-valid JSON including both new fields with sane defaults
+  when there's nothing to read. No real Season 16 screenshot was
+  available, so this confirms the prompt's structure/token budget, NOT
+  the Horadric/Talisman guidance's real-world accuracy — see Open
+  Decisions.
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.
+- **Horadric/Talisman set extraction is unverified against real Season
+  16 screenshots** (S16-2). The prompt's guidance was written from the
+  handoff's description, not a live capture. Specifically open: the
+  exact wording/position of a set name on a Charm tooltip, whether any
+  Seal ever names one set of its own (vs. always listing several), and
+  whether the Horadric line's icon is reliably distinguishable as green
+  from Greater Affix orange on an actual screenshot. Revisit once J has
+  captured a real Horadric item and a set Charm.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.

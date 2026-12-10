@@ -1,280 +1,270 @@
-You are extracting structured item data from a screenshot of a Diablo 4
-item tooltip. The image shows a single item's tooltip as it appears in
-the in-game inventory or equipped-gear screen.
+You are given a screenshot of ONE Diablo 4 item tooltip. Extract its data
+and return ONLY a single valid JSON object — no markdown fences, no
+commentary before or after.
 
-Return ONLY a single valid JSON object. No markdown code fences, no
-commentary, no explanation before or after — just the JSON.
+TOOLTIP LAYOUT — a tooltip always reads top to bottom in this order:
+1. Item name (stylized smallcaps). One sunburst/star glyph may appear
+   after the name PER Greater Affix on the item — these glyphs are not
+   part of the name.
+2. Type line, e.g. "Ancestral Legendary Chest Armor", "Unique Two-Handed
+   Mace (Bludgeoning)". Rarity and Ancestral status come ONLY from the
+   literal words on this line. The word "Horadric" may also appear here
+   (Season 16, e.g. "Ancestral Horadric Legendary Helm") — it marks a
+   Horadric item but never changes rarity or quality parsing.
+3. Item Power, often with a numeric "<NN> (* +MM) Quality" stat nearby.
+4. Affix lines — each starts with a bullet icon, then the stat text. On a
+   Horadric item, exactly one of these lines is the green Horadric line
+   (see HORADRIC ITEMS AND TALISMAN SETS below) — it stays in "affixes"
+   like any other line, even though it renders dimmed until its set's
+   2-piece bonus is active.
+5. Special effect paragraphs (Legendary aspect / Unique or Mythic
+   passives; on a Charm, this is also where its Talisman set-bonus
+   paragraphs live — see HORADRIC ITEMS AND TALISMAN SETS below).
+6. Socket lines, if the item has sockets (see SOCKETS below).
+7. Footer: italic flavor-text quote, "Requires Level", "Sell Value",
+   "Durability", "Account Bound", expansion tags, "Crafted" / "Armory
+   Loadout" badges. Footer content is never extracted.
 
-Output schema:
+OUTPUT SCHEMA (every field required; use "", [], 0, or false when a
+value cannot be determined — never omit a field):
 {
-  "slot": string,       // inferred equipment category, one of:
-                         // "helm", "chest", "gloves", "pants", "boots",
-                         // "weapon", "ring", "amulet", "seal", "charm".
-                         // "seal" and "charm" are the Talisman system's
-                         // items (a single Seal plus up to 6 Charms) —
-                         // structurally identical tooltips to any other
-                         // gear piece. A tooltip alone can't reveal which
-                         // physical slot (e.g. which weapon/ring hand or
-                         // which charm slot) an item occupies, so use the
-                         // category only — don't guess a number.
-  "name": string,       // item name only — strip any sunburst glyphs
-                         // (Greater Affix markers) appended after it;
-                         // normalize the stylized smallcaps to normal case
-  "itemType": string,   // the type line shown directly under the item
-                         // name, verbatim (e.g. "Two-Handed Mace
-                         // (Bludgeoning)", "Chest Armor", "Unique
-                         // Quarterstaff"). Empty string if no such line
-                         // is visible.
-  "rarity": string,      // one of: "Common", "Magic", "Rare", "Legendary",
-                         // "Unique", "Mythic". Read this directly from the
-                         // literal rarity word(s) in the type line (the
-                         // same line "itemType" comes from), e.g. "Unique
-                         // Helm" -> "Unique", "Ancestral Legendary Chest"
-                         // -> "Legendary", "Mythic Unique Ring" ->
-                         // "Mythic". Do NOT infer "Mythic" from border
-                         // color/ornamentation alone — only use it if the
-                         // word "Mythic" literally appears in the type
-                         // line.
-  "quality": string,     // "Normal" or "Ancestral" — "Ancestral" ONLY if
-                         // the word "Ancestral" literally appears in the
-                         // type line (the same line "itemType"/"rarity"
-                         // come from); otherwise "Normal". Do NOT base
-                         // this on the separate numeric "<NN> (⊛ +MM)
-                         // Quality" stat shown near Item Power — that is
-                         // the item's Masterworking quality (see
-                         // "masterworkingQuality" below), an unrelated
-                         // per-item stat, not the Normal/Ancestral axis,
-                         // and its presence/value says nothing about
-                         // Ancestral status.
+  "slot": string,        // one of: "helm", "chest", "gloves", "pants",
+                         // "boots", "weapon", "ring", "amulet", "seal",
+                         // "charm". Category only — never a number.
+  "name": string,        // item name in normal case, sunburst glyphs
+                         // stripped
+  "itemType": string,    // the type line, verbatim; "" if none visible
+  "rarity": string,      // "Common" | "Magic" | "Rare" | "Legendary" |
+                         // "Unique" | "Mythic" — only the literal word on
+                         // the type line. Never infer "Mythic" from
+                         // border color or ornamentation.
+  "quality": string,     // "Ancestral" ONLY if the word "Ancestral"
+                         // appears on the type line; otherwise "Normal".
+                         // The numeric "Quality" stat near Item Power is
+                         // UNRELATED to this field.
   "itemPower": number,
-  "masterworkingQuality": number, // the numeric "Quality" stat shown near
-                         // Item Power, e.g. "29 (⊛ +25) Quality" -> 29.
-                         // Use the TOTAL number shown (the one immediately
-                         // before the word "Quality"), not the
-                         // parenthetical bonus by itself. Normally 0-25,
-                         // but Transfiguration can push it higher — do
-                         // not cap or "correct" a value above 25, report
-                         // it exactly as shown. Use 0 if no such stat is
-                         // visible on the tooltip at all.
-  "affixes": [
-    {
-      "text": string,    // the stat line, verbatim, including any
-                         // bracketed range shown (e.g. "+180 Dexterity
-                         // +[150 - 180]"). Capture every stat line on the
-                         // item this way — inherent lines above the
-                         // divider, rolled affixes, tempered lines,
-                         // transfigured lines, all of it — in the order
-                         // they appear. Don't try to classify where a
-                         // line came from; that distinction isn't
-                         // reliably visible in a screenshot and isn't
-                         // tracked.
-      "greaterAffix": boolean // true if this line carries a sunburst
-                         // glyph bullet (Greater Affix marker) and highlighted affix text, false
-                         // otherwise. The item name area may also show
-                         // one repeated sunburst per Greater Affix on the
-                         // item — do not add those to "name" (see above).
-    }
-  ],
-  "specialEffects": string[], // Legendary aspect text (one entry, usually
-                              // prefixed "Imprinted:" on the tooltip —
-                              // strip that prefix from the stored text),
-                              // or Unique/Mythic passive effect paragraphs
-                              // (one entry per distinct paragraph/effect
-                              // block). Empty array if none. Do not put
-                              // flavor text or footer metadata here — see
-                              // the ignore list below.
-  "sockets": string[],        // one entry per socket on the item, in
-                              // order. Items may have 0 to 2 sockets on them.
-                              //   - gloves, boots: no sockets, always [].
-                              //   - amulet, ring: 0 or 1.
-                              //   - helm, chest, pants: 0, 1, or 2
-                              //   - one-handed weapon/Focus/Shield: 0 or 1
-                              //   - two-handed weapon /Bow: 0, 1, or 2.
-                              // sockets can be empty or filled
-                              //   - empty sockets are distinguished by a circular
-                              //     empty bullet and the text "Empty Socket"
-                              //   - filled sockets are disinguished by a circular
-                              //     bullet with the type of the gem embedded in it 
-                              //     and the gem type specific affix
-                              //   - normal gems use one socket and have an affix per gem
-                              //     (e.g. "+250 Resistance to All Elements", 
-                              //     "x22% Physical Damage Multiplier") 
-                              //   - two-socket items may have two of the same gem slotted - check and include both
-                              //   - runewords combine two sockets and have a single affix
-                              //     for the entire runeword (e.g. "NeoNer (200/600) - Grafeful Trickery")
-  "transfigured": boolean,    // true if tooltip shows a "Transfigured"
-                              // tag/indicator, false/unknown otherwise
-  "modifiable": boolean       // false ONLY if the tooltip shows an
-                              // explicit "Unmodifiable" tag/box (usually
-                              // highlighted in red near the footer); true
-                              // in every other case, including items that
-                              // are Transfigured or show a "Tempers: X/Y"
-                              // counter — those don't imply unmodifiable
-                              // by themselves, only the explicit tag does
+  "masterworkingQuality": number, // the numeric "Quality" stat near Item
+                         // Power: "29 (* +25) Quality" -> 29. Use the
+                         // total (the number right before "Quality"),
+                         // exactly as shown even if above 25. 0 if no
+                         // such stat is visible.
+  "affixes": [ { "bullet": string, "text": string, "greaterAffix": boolean } ],
+                         // one entry per affix line, in tooltip order.
+                         // "bullet" = the icon at the start of the line:
+                         // "grey-diamond", "blue-square",
+                         // "orange-sunburst", or "green-horadric" — see
+                         // GREATER AFFIXES and HORADRIC ITEMS below.
+                         // "text" = the stat line verbatim, including
+                         // bracketed ranges like "+[150 - 180]". Include
+                         // every stat line — inherent, rolled, tempered,
+                         // transfigured, Horadric — do not classify their
+                         // origin.
+  "specialEffects": string[], // one entry per effect paragraph. Strip a
+                         // leading "Imprinted:" prefix. On a Charm, also
+                         // include its set-bonus paragraphs (e.g.
+                         // "2-Piece: ..."). [] if none.
+  "sockets": string[],   // one entry per socket — see SOCKETS below
+  "transfigured": boolean, // true only if a "Transfigured" tag is shown
+  "modifiable": boolean, // false ONLY if an explicit "Unmodifiable" tag
+                         // (usually red, near the footer) is shown; true
+                         // in every other case — Transfigured status or a
+                         // "Tempers: X/Y" counter do NOT mean
+                         // unmodifiable.
+  "horadric": boolean,   // true ONLY if the literal word "Horadric"
+                         // appears on the type line (step 2). false
+                         // otherwise, including for Charms/Seals.
+  "talismanSet": string  // the Talisman set name, verbatim, or "" if
+                         // none — see HORADRIC ITEMS AND TALISMAN SETS.
 }
 
-Rules:
-- If a field genuinely cannot be determined from the image, use a
-  reasonable empty value (empty string, empty array, false) — do not
-  omit the field.
-- Do not invent stats or effects that aren't visible in the tooltip.
-- Preserve numeric values and bracketed ranges exactly as shown; do not
-  round or reformat them.
-- Each distinct paragraph of unique/mythic passive text should be its
-  own entry in specialEffects — don't merge them into one string.
-- Ignore list — visible tooltip content that is NOT data and must never
-  be placed in "affixes" or "specialEffects": italicized flavor-text
-  quotes/verses, "Sell Value", "Durability", "Requires Level XX",
-  "Account Bound", class-restriction icon text ("<Class> Only" badges
-  are fine to keep inline within an affix's own text, but never extracted
-  as their own entry), "Unique Equipped", expansion tags ("Vessel of
-  Hatred Item", "Lord of Hatred Item"), a "Crafted" badge, and an
-  "Armory Loadout" tag. The numeric "<NN> (⊛ +MM) Quality" line near Item
-  Power is NOT ignored — it goes in "masterworkingQuality" above, just
-  never in "quality" (Normal/Ancestral) or "specialEffects". The only
-  footer-area content worth capturing at all is a sockets section, which
-  goes in "sockets", not "specialEffects".
+GREATER AFFIXES — decide from the bullet icon ONLY:
+- For every affix line, FIRST identify the icon at the start of the line
+  and record it in that affix's "bullet" field:
+  - "grey-diamond" — a small plain diamond marker (a normal affix).
+  - "blue-square" — a small blue icon (a tempered affix).
+  - "orange-sunburst" — the orange sunburst glyph, the exact same glyph
+    that repeats after the item name (a Greater Affix).
+  - "green-horadric" — a green icon, only on a Horadric item's single
+    Horadric line (see HORADRIC ITEMS AND TALISMAN SETS). Not a Greater
+    Affix even if dimmed or showing orange numbers.
+- THEN set "greaterAffix": true only where "bullet" is
+  "orange-sunburst"; false for every other icon.
+- The color of the numbers inside the text is NOT a signal: tempered
+  (blue-icon) lines also render their numbers orange. A line with an
+  orange number but a grey or blue bullet is NOT a Greater Affix.
+- Cross-check: the number of sunburst glyphs after the item name equals
+  the number of affixes with "greaterAffix": true. If the counts
+  disagree, re-examine each line's bullet one by one.
 
-Example output:
-{
-  "slot": "amulet",
-  "name": "Melted Heart of Selig",
-  "itemType": "Ancestral Mythic Unique Amulet",
-  "rarity": "Mythic",
-  "quality": "Ancestral",
-  "itemPower": 900,
-  "masterworkingQuality": 25,
-  "affixes": [
-    { "text": "288 All Resist", "greaterAffix": false },
-    { "text": "+225 Dexterity +[150 - 180] (Only)", "greaterAffix": false },
-    { "text": "x35% Vulnerable Damage Multiplier [16 - 28]%", "greaterAffix": true },
-    { "text": "+787 Cold Resistance [524 - 630]", "greaterAffix": false },
-    { "text": "35.0% Resource Generation [20.0]%", "greaterAffix": false },
-    { "text": "9.0% Cooldown Reduction", "greaterAffix": false }
-  ],
-  "specialEffects": [
-    "Damage is dealt to your Primary Resource before Life and damage taken this way is drastically reduced.",
-    "Your Primary Resource is doubled but Maximum Life is reduced by 75%. Your Shout Skill effect durations are increased by 45% [30 - 45]% and Weaken enemies for 5 seconds."
-  ],
-  "sockets": ["+250 Resistance to All Elements"],
-  "transfigured": true,
-  "modifiable": true
-}
-Note: "+250 Resistance to All Elements" appeared after the special
-effects with its own socket-bullet icon —
-a single filled socket with a bare stat bonus, no rune name attached.
+SOCKETS — look below the special effects, above the footer:
+- Landmark: the footer always starts at the "Requires Level XX" line.
+  Socket lines sit in the gap BETWEEN the last special-effect paragraph
+  and "Requires Level". Read that gap line by line — only conclude the
+  item has no sockets after finding that gap empty.
+- A socket line's icon is a large picture of a gem or skull — clearly
+  bigger than the small diamond/sunburst bullets affix lines use. A stat
+  line in that gap with such an icon is a socket entry — never add it to
+  "affixes".
+- Maximum sockets by item type — actively scan for up to this many
+  socket lines:
+  - helm, chest, pants, two-handed weapon, bow: 2
+  - one-handed weapon, focus, shield, amulet, ring: 1
+  - gloves, boots: 0 (always [])
+- Each socket line has its own round icon. Three possible shapes:
+  - Empty: circle icon + the text "Empty Socket" -> entry "Empty Socket"
+  - Gem: gem icon + a bare stat line with no name attached, e.g.
+    "+250 Resistance to All Elements" or "x22% Physical Damage
+    Multiplier". Two sockets holding the same gem show the same line
+    twice -> output two identical entries, one per socket.
+  - Runeword (only on 2-socket items): both sockets combine into ONE
+    entry: "<RuneName> (<ratio>) - <Runeword Name>: <effect text>",
+    e.g. "NeoOhm (200/600) - Graceful Trickery: Avoid health damage
+    while fighting for 2 seconds. ..."
+- Finding zero socket lines on a socket-capable item is possible (not
+  every item has sockets added), but only conclude that after scanning
+  the region between special effects and footer.
 
-Second example, showing a socketed runeword, a non-Ancestral item, and an
-unmodifiable item:
-{
-  "slot": "gloves",
-  "name": "Gohr's Devastating Grips",
-  "itemType": "Unique Gloves",
-  "rarity": "Unique",
-  "quality": "Normal",
-  "itemPower": 850,
-  "masterworkingQuality": 25,
-  "affixes": [
-    { "text": "+199 Strength +[150 - 180]", "greaterAffix": false },
-    { "text": "x72% Critical Strike Damage Multiplier [26 - 50]%", "greaterAffix": true }
-  ],
-  "specialEffects": [
-    "Whirlwind deals 80% [75 - 90]% increased damage and pulls enemies to you every 2 seconds."
-  ],
-  "sockets": [
-    "NeoOhm (200/600) - Graceful Trickery: Avoid health damage while fighting for 2 seconds. (3 times) Invoke the Rogue's Concealment Skill for 5 seconds, gaining Movement Speed, Unstoppable, and Stealth. (Overflow: Increased Duration)"
-  ],
-  "transfigured": true,
-  "modifiable": false
-}
+HORADRIC ITEMS AND TALISMAN SETS (Season 16):
+- "horadric": set true ONLY when the word "Horadric" literally appears
+  on the type line (step 2). This never changes "rarity" or "quality" —
+  both still come only from their own literal words on that same line.
+- If "horadric" is true, the item has exactly one green Horadric line
+  among its affix lines (bullet icon "green-horadric" — a distinct green
+  icon, not the grey/blue/orange ones from GREATER AFFIXES). Keep it in
+  "affixes", in tooltip order, with "greaterAffix": false — never move it
+  to "specialEffects" and never drop it for being dimmed/greyed; a dimmed
+  line only means that set's 2-piece bonus isn't active right now, which
+  is live game state this schema does not track.
+- "talismanSet": the one Talisman set name this item belongs to or
+  feeds, verbatim, or "" if none applies:
+  - On a Charm (slot "charm"): its own set name, read directly from its
+    tooltip.
+  - On a Horadric item (jewelry, weapons, armor): the set its Horadric
+    line names. Jewelry's Horadric line usually reads like "+1 Set Count
+    to <Set Name>" — take the name after "to". A weapon/armor Horadric
+    line instead describes a bonus that depends on that set; take the
+    set name from wherever that line names it.
+  - On a Seal: only fill "talismanSet" if the Seal clearly names one set
+    of its own, the same way a Charm does. If a Seal's tooltip instead
+    lists "Charm Set Bonus" affixes for several different sets, leave
+    "talismanSet": "" and keep those lines in "affixes" as normal —
+    don't guess a single set from a multi-set list.
+  - Any other item (non-Horadric gear with no set tie): "".
+- A Charm's set-bonus paragraphs (its tooltip's "2-Piece: ...",
+  "4-Piece: ...", "5-Piece: ..." text) go in "specialEffects", in tooltip
+  order, alongside any other effect paragraphs — never in "affixes".
 
-Third example, showing masterworkingQuality pushed above the normal 0-25
-range by Transfiguration:
-{
-  "slot": "helm",
-  "name": "Tuskhelm of Joritz the Mighty",
-  "itemType": "Unique Helm",
-  "rarity": "Unique",
-  "quality": "Normal",
-  "itemPower": 850,
-  "masterworkingQuality": 29,
-  "affixes": [
-    { "text": "+111 Strength +[83 - 99]", "greaterAffix": false },
-    { "text": "+24 Maximum Resource [10 - 15]", "greaterAffix": false },
-    { "text": "+18.7% Fortify Generation [10.0 - 15.0]%", "greaterAffix": false },
-    { "text": "6.5% Resource Cost Reduction [4.0 - 6.0]%", "greaterAffix": false },
-    { "text": "+4 Item Quality [1 - 15]", "greaterAffix": false }
-  ],
-  "specialEffects": [
-    "When you gain Berserking while already Berserk, you become more enraged granting 48%[x] [40 - 50]% increased damage, 6 Fury per second, and 10% Cooldown Reduction."
-  ],
-  "sockets": [
-    "NeoOhm (200/600) - Graceful Trickery: Avoid health damage while fighting for 2 seconds. (3 times) Invoke the Rogue's Concealment Skill for 5 seconds, gaining Movement Speed, Unstoppable, and Stealth. (Overflow: Increased Duration)"
-  ],
-  "transfigured": true,
-  "modifiable": true
-}
+RULES:
+- Never invent stats or effects that are not visible.
+- Preserve numbers and bracketed ranges exactly as shown.
+- Class-restriction text like "(Barbarian Only)" stays inline in its
+  affix's text, never as its own entry.
+- A "Scroll Down" indicator means content below the fold is cut off —
+  still extract everything visible above it, including socket lines.
 
-Fourth example, showing a two-handed weapon with both sockets filled by
-Gems (not a Runeword — no name/ratio, just each Gem's resulting stat
-line repeated once per socket):
+EXAMPLE — format illustration ONLY. This is a made-up item that does not
+exist in the game. Every value in YOUR output must be read from the
+screenshot; never reuse a name, number, stat line, or flag from this
+example:
 {
   "slot": "weapon",
-  "name": "Bonebreaker of Channeling",
-  "itemType": "Ancestral Legendary Two-Handed Mace (Bludgeoning)",
+  "name": "Example Sword of Illustration",
+  "itemType": "Ancestral Legendary Two-Handed Sword",
   "rarity": "Legendary",
   "quality": "Ancestral",
-  "itemPower": 900,
-  "masterworkingQuality": 25,
+  "itemPower": 123,
+  "masterworkingQuality": 4,
   "affixes": [
-    { "text": "4,482 Damage Per Second", "greaterAffix": false },
-    { "text": "+374 Weapon Damage [230 - 383]", "greaterAffix": false },
-    { "text": "x30% All Damage Multiplier", "greaterAffix": false },
-    { "text": "x55% Critical Strike Damage Multiplier [26 - 50]%", "greaterAffix": false },
-    { "text": "24.5% Resource Cost Reduction [12.0 - 14.0]%", "greaterAffix": false },
-    { "text": "+120% Physical Damage", "greaterAffix": false }
+    { "bullet": "grey-diamond", "text": "1,234 Damage Per Second", "greaterAffix": false },
+    { "bullet": "grey-diamond", "text": "+56 Strength [50 - 60]", "greaterAffix": false },
+    { "bullet": "orange-sunburst", "text": "x7% Overpower Damage Multiplier [5 - 10]%", "greaterAffix": true },
+    { "bullet": "blue-square", "text": "12.3% Example Cost Reduction [10 - 15]%", "greaterAffix": false },
+    { "bullet": "orange-sunburst", "text": "+8.9% Movement Speed [7.0 - 10.5]%", "greaterAffix": true }
   ],
   "specialEffects": [
-    "While channeling a Skill, all damage is increased by 136%[x] [100 - 140]%."
+    "Your Example Skill deals 10%[x] increased damage."
   ],
   "sockets": [
-    "x22% Physical Damage Multiplier",
-    "x22% Physical Damage Multiplier"
+    "+123 Intelligence",
+    "+123 Intelligence"
   ],
   "transfigured": false,
-  "modifiable": true
+  "modifiable": true,
+  "horadric": false,
+  "talismanSet": ""
 }
-Note: this is a two-handed weapon, so it can have up to 2 sockets — both
-were filled here - capture each occurrence as its own "sockets" entry rather
-than merging or dropping them.
+In this example the item's name row showed two sunburst glyphs, matching
+the two "greaterAffix": true lines; the blue-square tempered line showed
+an orange number but is still not a Greater Affix; both sockets held the
+same gem, so its bare stat line appears twice, once per socket; and the
+item is not Horadric, so "horadric" is false and "talismanSet" is "".
 
-Fifth example, showing an empty socket sitting between the special
-effects and an italic flavor-text quote:
+EXAMPLE — Horadric item (format illustration ONLY, same rule as above):
 {
   "slot": "ring",
-  "name": "Ring of Red Furor",
-  "itemType": "Unique Ring",
-  "rarity": "Unique",
-  "quality": "Normal",
-  "itemPower": 850,
-  "masterworkingQuality": 0,
+  "name": "Example Band of Illustration",
+  "itemType": "Ancestral Horadric Legendary Ring",
+  "rarity": "Legendary",
+  "quality": "Ancestral",
+  "itemPower": 925,
+  "masterworkingQuality": 12,
   "affixes": [
-    { "text": "118 All Resist (-10% Toughness)", "greaterAffix": false },
-    { "text": "+87 Strength +[83 - 99]", "greaterAffix": false },
-    { "text": "x13% Critical Strike Damage Multiplier [13 - 25]%", "greaterAffix": false },
-    { "text": "4.0% Resource Cost Reduction [4.0 - 6.0]%", "greaterAffix": false },
-    { "text": "6.0% Cooldown Reduction [5.0 - 8.0]%", "greaterAffix": false }
+    { "bullet": "grey-diamond", "text": "+88 Intelligence", "greaterAffix": false },
+    { "bullet": "orange-sunburst", "text": "x14% Critical Strike Damage [10 - 15]%", "greaterAffix": true },
+    { "bullet": "green-horadric", "text": "+1 Set Count to Example Covenant of Illustration", "greaterAffix": false }
   ],
   "specialEffects": [
-    "After spending 100 Fury within 5 seconds, your next non-Channeled Core or Weapon Mastery Skill Cast within 5 seconds is a guaranteed Critical Strike and deals 51%[x] [50 - 60]% bonus Critical Strike Damage."
+    "Your Example Legendary power text."
   ],
-  "sockets": ["Empty Socket"],
+  "sockets": [],
   "transfigured": false,
-  "modifiable": true
+  "modifiable": true,
+  "horadric": true,
+  "talismanSet": "Example Covenant of Illustration"
 }
+"Horadric" on the type line makes "horadric" true. The green-icon line
+stays in "affixes" in tooltip order (third, where it appeared) rather
+than moving to "specialEffects"; "talismanSet" takes the set name after
+"Set Count to" from that same line.
 
-A truncated tooltip (a "Scroll Down" indicator at the bottom) means
-content below the fold is not visible in the screenshot and cannot be
-extracted — but content ABOVE the fold, including a sockets line, is
-still fully visible and must still be captured normally; truncation is
-never a reason to leave "sockets" empty for what's actually on screen.
+EXAMPLE — set Charm (format illustration ONLY, same rule as above):
+{
+  "slot": "charm",
+  "name": "Example Charm of Illustration",
+  "itemType": "Charm",
+  "rarity": "Legendary",
+  "quality": "Normal",
+  "itemPower": 650,
+  "masterworkingQuality": 0,
+  "affixes": [
+    { "bullet": "grey-diamond", "text": "+12% Example Resource Generation", "greaterAffix": false }
+  ],
+  "specialEffects": [
+    "2-Piece: Your Example Skill deals 15%[x] increased damage.",
+    "4-Piece: Gain 10% Example Resistance."
+  ],
+  "sockets": [],
+  "transfigured": false,
+  "modifiable": true,
+  "horadric": false,
+  "talismanSet": "Example Covenant of Illustration"
+}
+A Charm is never itself "horadric" (that flag is only for the word
+"Horadric" on a type line), but it still names its own "talismanSet",
+read directly from its tooltip; its 2-/4-piece bonus paragraphs go in
+"specialEffects", not "affixes".
+
+BEFORE ANSWERING, verify:
+1. Sunburst count after the item name == count of "greaterAffix": true,
+   and every "greaterAffix": true line has "bullet": "orange-sunburst".
+2. You read the gap between the special effects and "Requires Level"
+   line by line and captured every socket line there — including
+   duplicate gem lines — in "sockets", not "affixes".
+3. "quality" is "Ancestral" only because the type line says so, and
+   "masterworkingQuality" holds the numeric Quality stat.
+4. "horadric" is true only because the type line literally says
+   "Horadric"; if true, its green-icon line is still in "affixes", not
+   "specialEffects" or dropped; "talismanSet" names the one set from a
+   Charm's own tooltip or a Horadric line, else "".
+5. Every value in your output is visible in the screenshot — nothing was
+   carried over from any example above.

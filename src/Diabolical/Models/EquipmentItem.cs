@@ -44,4 +44,22 @@ public class EquipmentItem
 
     [JsonPropertyName("modifiable")]
     public bool Modifiable { get; set; } = true;
+
+    /// <summary>
+    /// True when the item is a Season 16 Horadric item (the word "Horadric" appears on its
+    /// type line). The item's green Horadric line itself still lives in <see cref="Affixes"/>
+    /// in tooltip order like any other stat line — this flag only marks the item. Defaults to
+    /// false, so character files saved before this field existed still load unchanged.
+    /// </summary>
+    [JsonPropertyName("horadric")]
+    public bool Horadric { get; set; }
+
+    /// <summary>
+    /// The Talisman set this item belongs to or feeds, verbatim (e.g. "Berserker's Crucible"),
+    /// or "" when none — a Charm's own set, or the set named by a Horadric item's Horadric
+    /// line. One set per item. Defaults to "", so character files saved before this field
+    /// existed still load unchanged.
+    /// </summary>
+    [JsonPropertyName("talismanSet")]
+    public string TalismanSet { get; set; } = string.Empty;
 }

@@ -42,6 +42,8 @@ public partial class ReviewEditDialog : Window
         MasterworkingQualityTextBox.Text = parsed.MasterworkingQuality.ToString();
         TransfiguredCheckBox.IsChecked = parsed.Transfigured;
         ModifiableCheckBox.IsChecked = parsed.Modifiable;
+        HoradricCheckBox.IsChecked = parsed.Horadric;
+        TalismanSetTextBox.Text = parsed.TalismanSet;
         SpecialEffectsTextBox.Text = string.Join(Environment.NewLine, parsed.SpecialEffects);
         SocketsTextBox.Text = string.Join(Environment.NewLine, parsed.Sockets);
 
@@ -105,7 +107,9 @@ public partial class ReviewEditDialog : Window
                 .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                 .ToList(),
             Transfigured = TransfiguredCheckBox.IsChecked ?? false,
-            Modifiable = ModifiableCheckBox.IsChecked ?? true
+            Modifiable = ModifiableCheckBox.IsChecked ?? true,
+            Horadric = HoradricCheckBox.IsChecked ?? false,
+            TalismanSet = TalismanSetTextBox.Text.Trim()
         };
 
         DialogResult = true;

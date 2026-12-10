@@ -37,6 +37,42 @@ public class ExtractionJsonParserTests
     }
 
     [Fact]
+    public void ParseItemJson_HoradricItemWithTalismanSet_PopulatesBothFields()
+    {
+        const string json = """
+            {"slot":"ring","name":"Example Band of Illustration","itemType":"Ancestral Horadric Legendary Ring",
+             "rarity":"Legendary","quality":"Ancestral","itemPower":925,
+             "affixes":[{"text":"+1 Set Count to Example Covenant of Illustration","greaterAffix":false}],
+             "specialEffects":[],"transfigured":false,"modifiable":true,
+             "horadric":true,"talismanSet":"Example Covenant of Illustration"}
+            """;
+
+        var result = ExtractionJsonParser.ParseItemJson(json, "TestProvider");
+
+        Assert.True(result.Success);
+        var item = result.Item!.ToEquipmentItem();
+        Assert.True(item.Horadric);
+        Assert.Equal("Example Covenant of Illustration", item.TalismanSet);
+    }
+
+    [Fact]
+    public void ParseItemJson_MissingHoradricAndTalismanSetFields_DefaultsToFalseAndEmpty()
+    {
+        // Mirrors a weaker vision model that doesn't emit the new fields yet.
+        const string json = """
+            {"slot":"charm","name":"Test Charm","rarity":"Legendary","quality":"Normal","itemPower":650,
+             "affixes":[],"specialEffects":[],"transfigured":false,"modifiable":true}
+            """;
+
+        var result = ExtractionJsonParser.ParseItemJson(json, "TestProvider");
+
+        Assert.True(result.Success);
+        var item = result.Item!.ToEquipmentItem();
+        Assert.False(item.Horadric);
+        Assert.Equal(string.Empty, item.TalismanSet);
+    }
+
+    [Fact]
     public void ParseItemJson_AffixWithBulletScratchField_DeserializesIgnoringIt()
     {
         // The extraction prompt asks the model to emit a "bullet" field per affix as a

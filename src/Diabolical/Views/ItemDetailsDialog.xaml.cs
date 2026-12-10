@@ -33,8 +33,10 @@ public partial class ItemDetailsDialog : Window
         FlagsText.Text = string.Join(" · ", new[]
             {
                 item.Transfigured ? "Transfigured" : null,
-                item.Modifiable ? "Modifiable" : "Not Modifiable"
+                item.Modifiable ? "Modifiable" : "Not Modifiable",
+                item.Horadric ? "Horadric" : null
             }.Where(flag => flag is not null));
+        TalismanSetText.Text = item.TalismanSet;
 
         AffixesDataGrid.ItemsSource = item.Affixes;
         SpecialEffectsTextBox.Text = string.Join(Environment.NewLine, item.SpecialEffects);

@@ -47,6 +47,12 @@ public class ParsedItemExtraction
     [JsonPropertyName("modifiable")]
     public bool Modifiable { get; set; } = true;
 
+    [JsonPropertyName("horadric")]
+    public bool Horadric { get; set; }
+
+    [JsonPropertyName("talismanSet")]
+    public string TalismanSet { get; set; } = string.Empty;
+
     public EquipmentItem ToEquipmentItem() => new()
     {
         Name = Name,
@@ -59,6 +65,8 @@ public class ParsedItemExtraction
         SpecialEffects = SpecialEffects,
         Sockets = Sockets,
         Transfigured = Transfigured,
-        Modifiable = Modifiable
+        Modifiable = Modifiable,
+        Horadric = Horadric,
+        TalismanSet = TalismanSet
     };
 }
