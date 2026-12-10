@@ -194,7 +194,7 @@ Diabolical/
 │       ├── Diabolical.csproj
 │       ├── App.xaml
 │       ├── App.xaml.cs
-│       ├── app.manifest                   # requireAdministrator — see Decisions Log
+│       ├── app.manifest                   # requireAdministrator + PerMonitorV2 DPI — see Decisions Log
 │       │
 │       ├── Properties/
 │       │   └── AssemblyInfo.cs
@@ -664,6 +664,19 @@ register the same global hotkeys, and the second instance will fail.
   available, so this confirms the prompt's structure/token budget, NOT
   the Horadric/Talisman guidance's real-world accuracy — see Open
   Decisions.
+
+- **Capture is per-monitor DPI aware** (2026-12-10, after J's 5120x2160
+  ultrawide mis-scaled the capture area). The app previously declared no
+  DPI awareness, so WPF ran it system-DPI aware: one scale for the whole
+  virtual screen, fixed at sign-in. The overlay (sized from
+  `SystemParameters.VirtualScreen*` DIPs) and the DIP-to-pixel conversion
+  before `CopyFromScreen` were therefore wrong on mixed-DPI setups and
+  after a scaling change without re-signing in. Decision: declare
+  Per-Monitor V2 awareness in `app.manifest`, cover each monitor's
+  physical area with the overlay, and produce the selection directly in
+  physical screen pixels. A selection spanning two monitors is not
+  supported (never needed for a tooltip). Handoff:
+  `handoffs/capture-dpi-per-monitor.md`.
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
