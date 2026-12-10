@@ -18,7 +18,7 @@ public class GeminiVisionServiceTests
 
     private static string WrapAsGeminiEnvelope(string innerText)
     {
-        var escaped = innerText.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n");
+        var escaped = innerText.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
         return $$"""
         {
           "candidates": [

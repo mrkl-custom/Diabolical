@@ -18,7 +18,7 @@ public class OllamaVisionServiceTests
 
     private static string WrapAsOllamaEnvelope(string innerText)
     {
-        var escaped = innerText.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n");
+        var escaped = innerText.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
         return $$"""
         {
           "model": "qwen3-vl:8b",
