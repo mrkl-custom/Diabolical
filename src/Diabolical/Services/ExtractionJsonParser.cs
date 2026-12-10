@@ -42,11 +42,29 @@ internal static class ExtractionJsonParser
                 return ItemExtractionResult.Fail($"{providerName}'s extracted item JSON deserialized to null.");
             }
 
+            StripImprintedPrefixes(item);
             return ItemExtractionResult.Ok(item);
         }
         catch (JsonException ex)
         {
             return ItemExtractionResult.Fail($"{providerName}'s extracted item was not valid JSON: {ex.Message}\nRaw text: {rawText}");
+        }
+    }
+
+    /// <summary>
+    /// The prompt asks the model to strip a leading "Imprinted:" label from aspect text,
+    /// but weaker models don't reliably obey — so enforce it here instead.
+    /// </summary>
+    private static void StripImprintedPrefixes(ParsedItemExtraction item)
+    {
+        const string prefix = "Imprinted:";
+        for (var i = 0; i < item.SpecialEffects.Count; i++)
+        {
+            var effect = item.SpecialEffects[i].TrimStart();
+            if (effect.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                item.SpecialEffects[i] = effect[prefix.Length..].TrimStart();
+            }
         }
     }
 }
