@@ -42,8 +42,8 @@ documentation, images and user interface has been done using LLM.
 ## Requirements
 
 - Windows 10/11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build
-  (or just the **.NET 8 Desktop Runtime** to run a published copy)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build
+  (or just the **.NET 10 Desktop Runtime** to run a published copy)
 - A vision provider — one of:
   - A **Google Gemini API key** ([Google AI Studio](https://aistudio.google.com/)), or
   - A local **[Ollama](https://ollama.com/)** install with a vision-capable
@@ -112,7 +112,7 @@ dotnet publish src/Diabolical/Diabolical.csproj -c Release -r win-x64 --self-con
 Copy the `publish/` output to a folder outside the repo and place an
 `appsettings.local.json` next to the exe — the app finds its config and
 creates its `data/characters/` folder alongside itself when no repo root is
-present. Requires the .NET 8 Desktop Runtime.
+present. Requires the .NET 10 Desktop Runtime.
 
 > Don't run the dev build and a standalone copy at the same time — both
 > register the same global hotkeys, and the second instance will fail.
