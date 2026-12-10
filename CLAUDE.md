@@ -14,7 +14,7 @@ over robustness, scalability, or high-availability concerns.
    tooltip's position moves depending on where the cursor/item is in the
    game window, so the user manually selects the area each time.
 2. **Vision LLM parse** — The cropped image is sent to the configured vision
-   provider (Gemini 2.5 Flash, a local Ollama model, Grok, or Mistral) with
+   provider (Gemini, a local Ollama model, Grok, or Mistral) with
    a fixed prompt asking for strict JSON output matching the schema below.
    - No OCR library. No regex parsing. The vision model replaces both steps.
 3. **Parse response** — Strip any markdown code fences, deserialize into
@@ -81,7 +81,9 @@ rate-limited, just wait and retry.
         "specialEffects": ["..."],
         "sockets": [],
         "transfigured": false,
-        "modifiable": true
+        "modifiable": true,
+        "horadric": false,
+        "talismanSet": ""
       }
     ],
     "weapon": [ { }, { }, { }, { } ],
@@ -134,6 +136,23 @@ Field notes:
 - `transfigured` / `modifiable`: tracks Horadric Cube crafting state —
   whether the item has been Transfigured, and whether it can still be
   modified (tempered/masterworked/enchanted/imprinted) or is locked
+- `horadric`: `true` when the item is a Horadric item (Season 16) — the
+  word "Horadric" appears in its type line (e.g. "Ancestral Horadric
+  Legendary Helm"). The Horadric line itself (green, sitting just above
+  the Legendary power) is still captured in `affixes` in tooltip order
+  like any other stat line — the flag only marks the item, it doesn't
+  move the line. Whether that line is currently active (it shows dimmed
+  until its Talisman set's 2-piece bonus is active) is live character
+  state and is not tracked. Defaults to `false`.
+- `talismanSet`: the name of the Talisman set the item belongs to or
+  feeds, verbatim (e.g. "Berserker's Crucible", "Rite of the Nameless"),
+  or empty string when none. For a set Charm it's the charm's own set;
+  for a Horadric item it's the set its Horadric line names (jewelry's
+  "+1 Set count to <set>", or the set a weapon/armor line depends on).
+  One set per item. Set-bonus effect paragraphs on a Charm (the 2-/4-/
+  5-piece text) go in `specialEffects`; a Seal's "Charm Set Bonus"
+  affixes stay in `affixes`. Defaults to `""`, so character files saved
+  before this field existed still load unchanged.
 - Category capacities: single-instance slots (helm, chest, gloves, pants,
   boots, amulet, seal) hold 1 item; `ring` holds 2; `weapon` holds 4
   (Barbarian's weapon-swap mechanic — up to two full one-hand/one-hand
@@ -247,7 +266,7 @@ checkout (so active development in VS Code isn't interrupted):
 dotnet publish src/Diabolical/Diabolical.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
 ```
 
-Framework-dependent, not self-contained — requires the .NET 8 Desktop
+Framework-dependent, not self-contained — requires the .NET 10 Desktop
 Runtime installed on the machine running it, but produces a much smaller
 output (~a few MB vs. ~160MB self-contained). Does not reduce runtime
 memory usage (the CLR + WPF stack still loads into the process either
@@ -454,13 +473,37 @@ register the same global hotkeys, and the second instance will fail.
   vision-model reliability here; this raises the ceiling, it doesn't
   eliminate misses.
 
+- **Season 16 refresh (2026-12-10).** The repo sat idle from Season 14
+  (July 2026) to Season 16 ("Tyrael's Gambit", patch 3.3.0, Dec 1 2026).
+  Changes decided in the design chat:
+  - **`horadric: bool` and `talismanSet: string` added to
+    `EquipmentItem`/`ParsedItemExtraction`** (J's call over a prompt-only
+    option). Season 16 Horadric items carry one green Horadric line tied
+    to a Talisman set, and Charms belong to Talisman sets; making both
+    explicit lets an AI assistant reason about set counts without
+    re-parsing free text. Both default to empty/false so older character
+    files deserialize unchanged. Horadric items are seasonal for now; if
+    Blizzard removes them, the field simply stays `false`.
+  - **Gemini model is configurable** (`Gemini.Model`), like Grok/Mistral/
+    Ollama, instead of hardcoded `gemini-2.5-flash` — Gemini 2.5 Flash
+    returns 404 for new API keys since July 2026, and Google's current
+    recommendation is the 3.x Flash line. Default to a current Flash tag.
+  - **Grok default model bumped** off `grok-2-vision-1212` (no longer in
+    xAI's model list) to a current vision-capable Grok model.
+  - **Retarget from .NET 8 to .NET 10 (LTS)** — .NET 8 left support on
+    2026-11-10. Deployment now needs the .NET 10 Desktop Runtime.
+  - The Season 15 "Crafted" tag on Cube-upgraded Mythics is already on the
+    prompt's ignore list — no change. No new slots, rarities, or Item
+    Power changes found in Seasons 15–16.
+
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.
 - **Qwen3-VL model size** (4B vs 2B vs other) pending confirmation from
   real-world testing before `appsettings.example.json`'s default model
-  tag is finalized.
+  tag is finalized. Note: the example file currently ships `qwen3-vl:8b`,
+  so either confirm 8B or change the example to match the decision.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
