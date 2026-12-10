@@ -114,4 +114,52 @@ public class OllamaVisionServiceTests
         Assert.False(result.Success);
         Assert.NotNull(result.ErrorMessage);
     }
+
+    [Fact]
+    public async Task ExtractItemAsync_Request_DisablesThinking()
+    {
+        var handler = new FakeHttpMessageHandler(HttpStatusCode.OK, WrapAsOllamaEnvelope("{}"));
+        var service = new OllamaVisionService(new HttpClient(handler), "http://localhost:11434", "qwen3-vl:8b", Prompt);
+
+        await service.ExtractItemAsync(new byte[] { 1, 2, 3 });
+
+        Assert.Contains("\"think\":false", handler.LastRequestBody);
+    }
+
+    [Fact]
+    public async Task ExtractItemAsync_EmptyResponse_ReportsDoneReasonAndThinking()
+    {
+        const string body = """
+            {"model":"qwen3-vl:8b","response":"","thinking":"Looking at the tooltip, the first line is...","done":true,"done_reason":"length"}
+            """;
+        var service = CreateService(HttpStatusCode.OK, body);
+
+        var result = await service.ExtractItemAsync(new byte[] { 1, 2, 3 });
+
+        Assert.False(result.Success);
+        Assert.Contains("done_reason: length", result.ErrorMessage);
+        Assert.Contains("token/context limit", result.ErrorMessage);
+        Assert.Contains("Looking at the tooltip, the first line is...", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void DescribeEmptyResponse_LongThinking_IsTruncated()
+    {
+        var envelope = new OllamaGenerateResponse { Thinking = new string('x', 2000), DoneReason = "stop" };
+
+        var message = OllamaVisionService.DescribeEmptyResponse(envelope);
+
+        Assert.Contains("done_reason: stop", message);
+        Assert.Contains("(2000 chars total)", message);
+        Assert.True(message.Length < 700);
+    }
+
+    [Fact]
+    public void DescribeEmptyResponse_NoThinkingOrReason_SaysSo()
+    {
+        var message = OllamaVisionService.DescribeEmptyResponse(new OllamaGenerateResponse());
+
+        Assert.Contains("done_reason: (none)", message);
+        Assert.Contains("Thinking: (none)", message);
+    }
 }

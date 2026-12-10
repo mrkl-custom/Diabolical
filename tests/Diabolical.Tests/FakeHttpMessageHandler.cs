@@ -19,12 +19,19 @@ internal class FakeHttpMessageHandler : HttpMessageHandler
         _responseContent = responseContent;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>The body of the most recent request, for asserting on what was sent.</summary>
+    public string? LastRequestBody { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var response = new HttpResponseMessage(_statusCode)
+        if (request.Content is not null)
+        {
+            LastRequestBody = await request.Content.ReadAsStringAsync(cancellationToken);
+        }
+
+        return new HttpResponseMessage(_statusCode)
         {
             Content = new StringContent(_responseContent)
         };
-        return Task.FromResult(response);
     }
 }

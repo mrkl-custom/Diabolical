@@ -66,24 +66,54 @@ public class OllamaVisionService : IVisionService
                 return ItemExtractionResult.Fail($"Ollama returned {(int)response.StatusCode} {response.ReasonPhrase}: {responseBody}");
             }
 
-            string? rawText;
+            OllamaGenerateResponse? envelope;
             try
             {
-                var envelope = JsonSerializer.Deserialize<OllamaGenerateResponse>(responseBody, JsonOptions);
-                rawText = envelope?.Response;
+                envelope = JsonSerializer.Deserialize<OllamaGenerateResponse>(responseBody, JsonOptions);
             }
             catch (JsonException ex)
             {
                 return ItemExtractionResult.Fail($"Ollama response was not valid JSON: {ex.Message}");
             }
 
+            var rawText = envelope?.Response;
             if (string.IsNullOrWhiteSpace(rawText))
             {
-                return ItemExtractionResult.Fail("Ollama response contained no text content.");
+                return ItemExtractionResult.Fail(DescribeEmptyResponse(envelope));
             }
 
             return ExtractionJsonParser.ParseItemJson(rawText, "Ollama");
         }
+    }
+
+    private const int MaxThinkingChars = 500;
+
+    /// <summary>
+    /// Explains an empty answer from what Ollama did return: done_reason "length" means the
+    /// token/context limit was hit, and the thinking field shows whether the model spent its
+    /// output reasoning instead of answering. Thinking is trimmed to keep the status list readable.
+    /// </summary>
+    internal static string DescribeEmptyResponse(OllamaGenerateResponse? envelope)
+    {
+        var doneReason = string.IsNullOrWhiteSpace(envelope?.DoneReason) ? "(none)" : envelope!.DoneReason;
+        var message = $"Ollama response contained no text content (done_reason: {doneReason}).";
+        if (doneReason == "length")
+        {
+            message += " Generation hit the token/context limit before answering.";
+        }
+
+        var thinking = envelope?.Thinking?.Trim();
+        if (string.IsNullOrEmpty(thinking))
+        {
+            return message + " Thinking: (none).";
+        }
+
+        if (thinking.Length > MaxThinkingChars)
+        {
+            thinking = $"{thinking[..MaxThinkingChars]}... ({thinking.Length} chars total)";
+        }
+
+        return $"{message} Thinking: {thinking}";
     }
 
     public async Task<VisionAvailabilityResult> CheckAvailabilityAsync(CancellationToken cancellationToken = default)

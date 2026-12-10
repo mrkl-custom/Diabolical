@@ -47,7 +47,9 @@ documentation, images and user interface has been done using LLM.
 - A vision provider — one of:
   - A **Google Gemini API key** ([Google AI Studio](https://aistudio.google.com/)), or
   - A local **[Ollama](https://ollama.com/)** install with a vision-capable
-    model pulled, e.g. `ollama pull qwen3-vl:8b`
+    model pulled, e.g. `ollama pull qwen3-vl:8b-instruct`
+    (use an instruct tag: the plain `qwen3-vl:8b` tag is the Thinking model,
+    which is slower and can return an empty answer)
 - **Administrator rights** — the app requests elevation on launch. This is
   required for the global hotkey to work while Diablo 4 (which runs elevated)
   has focus; Windows blocks hotkey delivery to lower-integrity processes.
@@ -80,7 +82,7 @@ copy appsettings.example.json appsettings.local.json
   },
   "Ollama": {
     "BaseUrl": "http://localhost:11434",
-    "Model": "qwen3-vl:8b"
+    "Model": "qwen3-vl:8b-instruct"
   },
   "Hotkey":          { "Modifiers": "Control+Alt", "Key": "D" },  // capture & save
   "QuickCopyHotkey": { "Modifiers": "Control+Alt", "Key": "C" },  // capture to clipboard

@@ -22,6 +22,15 @@ internal class OllamaGenerateRequest
 
     [JsonPropertyName("options")]
     public OllamaGenerateOptions Options { get; set; } = new();
+
+    /// <summary>
+    /// Always false: thinking-capable models (qwen3-vl) otherwise spend thousands of tokens
+    /// reasoning before answering. That's slow, and on a large capture it can use up the
+    /// context window so the run ends (done_reason "length") with an empty response and
+    /// all the output in the thinking field. Extraction is a transcription task.
+    /// </summary>
+    [JsonPropertyName("think")]
+    public bool Think { get; set; }
 }
 
 /// <summary>
@@ -44,6 +53,14 @@ internal class OllamaGenerateResponse
 {
     [JsonPropertyName("response")]
     public string? Response { get; set; }
+
+    /// <summary>The model's reasoning, separate from the answer. Only read to explain an empty response.</summary>
+    [JsonPropertyName("thinking")]
+    public string? Thinking { get; set; }
+
+    /// <summary>Why generation stopped, e.g. "stop" or "length" (hit the token/context limit).</summary>
+    [JsonPropertyName("done_reason")]
+    public string? DoneReason { get; set; }
 }
 
 /// <summary>Wire shape for Ollama's /api/tags endpoint (lists locally-pulled models).</summary>

@@ -696,6 +696,44 @@ register the same global hotkeys, and the second instance will fail.
     mixed DPI, negative origin, clamping); the on-screen alignment still
     needs a manual check on the ultrawide.
 
+- **Ollama requests send `think: false`, captures are downscaled, and an
+  empty Ollama answer explains itself** (2026-12-10), after extraction on
+  5120x2160 captures came back empty and slow.
+  - **Downscale before any provider:** `ScreenRegionCapture` shrinks a
+    capture whose long edge exceeds 1280px (`MaxLongEdge`), keeping the
+    aspect ratio, with high-quality bicubic resampling. It never upscales.
+    A 150% tooltip crop on the ultrawide (~700x1800) becomes ~498x1280, and
+    the text stays readable. Done in the shared capture helper, so Gemini,
+    Grok and Mistral get the smaller image too.
+  - **`think: false`** is a top-level field on every `/api/generate`
+    request (`OllamaGenerateRequest.Think`).
+  - **Empty-response diagnostics:** `OllamaGenerateResponse` now reads
+    `thinking` and `done_reason`. When `response` is empty, the error in
+    the status list names `done_reason` (calling out `length` as "hit the
+    token/context limit") and quotes up to 500 chars of the thinking text.
+  - **Root cause found while verifying, which `think: false` can't fix:**
+    on Ollama 0.40.21, Ollama's `qwen3-vl:8b` tag is the same model as
+    `qwen3-vl:8b-thinking` (identical layer digests in the registry). Qwen3-VL
+    ships separate Instruct and Thinking models, and the Thinking one
+    ignores `think: false` (checked on both `/api/generate` and `/api/chat`).
+    With the real prompt (~4.8k tokens) it wrote ~3.4k tokens of reasoning,
+    used up `num_ctx: 8192`, and stopped with `done_reason: length` and an
+    empty `response`. That was the failure seen on the ultrawide.
+  - **Default Ollama model is now `qwen3-vl:8b-instruct`** (same size
+    class; example config, README and J's configs switched). On the same
+    prompt and synthetic tooltip it answered in ~4.7s with no thinking,
+    `done_reason: stop`, ~315 output tokens and schema-valid JSON at both
+    full size and downscaled, versus 16-24s or an empty answer from the
+    Thinking tag. `think: false`
+    stays, since it's correct for hybrid models such as `qwen3.5`. This
+    corrects the earlier "Ollama default model resolved: `qwen3-vl:8b`"
+    and "thinking content in its own field is harmless" notes: thinking is
+    harmless only while the answer still fits in the context window.
+  - Downscaling saved only ~200 prompt tokens on a synthetic 700x1800
+    tooltip with this model (Ollama appears to cap image tokens itself),
+    so most of the slowness was the thinking, not the image size. It
+    still trims upload size and cloud-provider token cost.
+
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
