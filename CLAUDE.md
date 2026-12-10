@@ -194,7 +194,7 @@ Diabolical/
 │       ├── Diabolical.csproj
 │       ├── App.xaml
 │       ├── App.xaml.cs
-│       ├── app.manifest                   # requireAdministrator — see Decisions Log
+│       ├── app.manifest                   # requireAdministrator + PerMonitorV2 DPI — see Decisions Log
 │       │
 │       ├── Properties/
 │       │   └── AssemblyInfo.cs
@@ -214,6 +214,7 @@ Diabolical/
 │       │   ├── QuickCopyService.cs        # independent throwaway lookup flow
 │       │   ├── OverlayCaptureSession.cs   # shared overlay-open/reentrancy-guard helper
 │       │   ├── ScreenRegionCapture.cs     # shared screen-region → PNG bytes capture
+│       │   ├── DisplayMonitors.cs         # monitor bounds in physical pixels (per-monitor overlays)
 │       │   ├── IVisionService.cs
 │       │   ├── GeminiVisionService.cs     # API call + prompt template
 │       │   ├── GeminiApiModels.cs
@@ -664,6 +665,36 @@ register the same global hotkeys, and the second instance will fail.
   available, so this confirms the prompt's structure/token budget, NOT
   the Horadric/Talisman guidance's real-world accuracy — see Open
   Decisions.
+
+- **Capture is per-monitor DPI aware** (2026-12-10), after the drag-select
+  box stopped lining up with the captured crop on a 5120x2160 ultrawide.
+  The app had no DPI declaration, so WPF ran system-DPI aware: one scale
+  fixed at sign-in, applied to the whole virtual screen. That's wrong
+  whenever a monitor's scale differs from it (mixed-DPI setups, or a scale
+  changed without signing out), since Windows then stretches the app and
+  virtualizes its coordinates while GDI `CopyFromScreen` reads physical
+  pixels. Fix:
+  - `app.manifest` declares **Per-Monitor V2** (`PerMonitorV2, PerMonitor`
+    plus the legacy `true/pm`), next to `requireAdministrator`.
+  - **One `SelectionOverlayWindow` per monitor** instead of one window over
+    `SystemParameters.VirtualScreen*`. A WPF window spanning monitors of
+    different DPI is unreliable under PMv2, while one that sits on a single
+    monitor always has that monitor's DPI. `DisplayMonitors` enumerates
+    monitor bounds in physical pixels. Each overlay pins itself to its
+    monitor with `SetWindowPos`, and re-applies that after `OnDpiChanged`
+    because WPF resizes a window that lands on a different-DPI monitor.
+  - The selection becomes physical pixels via `ToPhysicalRect`: monitor
+    origin + local DIPs × that window's own DPI scale, clamped to the
+    monitor. Selections spanning monitors aren't supported.
+  - Overlays no longer close themselves. `OverlayCaptureSession` closes all
+    of them on the first completion or cancel, before capturing (so none is
+    in the shot), and fires the Idle transition once, so the reentrancy
+    guard still releases as before. WS_EX_NOACTIVATE and right-click cancel
+    are unchanged.
+  - Exclusive fullscreen D4 stays out of scope; borderless windowed is
+    assumed, as before. Unit tests cover the math (per-monitor scale,
+    mixed DPI, negative origin, clamping); the on-screen alignment still
+    needs a manual check on the ultrawide.
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of

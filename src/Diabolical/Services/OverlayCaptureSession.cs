@@ -31,15 +31,63 @@ internal static class OverlayCaptureSession
 
         _captureInFlight = true;
 
-        var overlay = new SelectionOverlayWindow();
-        overlay.SelectionCompleted += (_, region) => onCaptured(ScreenRegionCapture.Capture(region));
-        overlay.SelectionCancelled += (_, _) =>
+        // One overlay per monitor (see SelectionOverlayWindow for why). Whichever overlay
+        // completes or cancels first ends the session: every overlay is closed before the
+        // screen is captured, so none of them shows up in the screenshot.
+        var overlays = DisplayMonitors.GetPhysicalBounds().Select(b => new SelectionOverlayWindow(b)).ToList();
+        var finished = false;
+
+        bool Finish()
+        {
+            if (finished)
+            {
+                return false;
+            }
+
+            finished = true;
+            foreach (var overlay in overlays)
+            {
+                overlay.Close();
+            }
+
+            return true;
+        }
+
+        void Cancel()
         {
             activityChanged(ActivityState.Idle);
             onCancelled();
-        };
+        }
+
+        foreach (var overlay in overlays)
+        {
+            overlay.SelectionCompleted += (_, region) =>
+            {
+                if (Finish())
+                {
+                    onCaptured(ScreenRegionCapture.Capture(region));
+                }
+            };
+            overlay.SelectionCancelled += (_, _) =>
+            {
+                if (Finish())
+                {
+                    Cancel();
+                }
+            };
+        }
+
         activityChanged(ActivityState.Capturing);
-        overlay.Show();
+        if (overlays.Count == 0)
+        {
+            Cancel();
+            return;
+        }
+
+        foreach (var overlay in overlays)
+        {
+            overlay.Show();
+        }
     }
 
     /// <summary>Releases the reentrancy guard once a flow reaches a terminal state.</summary>

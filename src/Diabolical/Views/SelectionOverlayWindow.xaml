@@ -6,6 +6,7 @@
         Background="#33000000"
         Topmost="True"
         ShowInTaskbar="False"
+        ShowActivated="False"
         ResizeMode="NoResize"
         Cursor="Cross"
         WindowStartupLocation="Manual"

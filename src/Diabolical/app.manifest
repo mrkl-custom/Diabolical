@@ -13,4 +13,16 @@
       </requestedPrivileges>
     </security>
   </trustInfo>
+  <!--
+    Per-Monitor V2 DPI awareness: without it WPF runs system-DPI aware (one DPI fixed at
+    sign-in), so on a monitor with a different scale Windows bitmap-stretches the app and
+    virtualizes its coordinates, and the drag-select overlay's DIP-to-pixel math no longer
+    matches the physical pixels CopyFromScreen captures. "true/pm" is the pre-1607 fallback.
+  -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+    </windowsSettings>
+  </application>
 </assembly>
