@@ -247,7 +247,7 @@ checkout (so active development in VS Code isn't interrupted):
 dotnet publish src/Diabolical/Diabolical.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
 ```
 
-Framework-dependent, not self-contained — requires the .NET 8 Desktop
+Framework-dependent, not self-contained — requires the .NET 10 Desktop
 Runtime installed on the machine running it, but produces a much smaller
 output (~a few MB vs. ~160MB self-contained). Does not reduce runtime
 memory usage (the CLR + WPF stack still loads into the process either
@@ -453,6 +453,73 @@ register the same global hotkeys, and the second instance will fail.
   fix grounded in facts, not a data-shape fix. No code guarantees
   vision-model reliability here; this raises the ceiling, it doesn't
   eliminate misses.
+- **Runtime and vision provider refresh** (2026-12-10), after the project
+  sat idle since July 2026:
+  - **Retargeted both projects from `net8.0-windows` to
+    `net10.0-windows`** — .NET 8 left support 2026-11-10. `.NET 10` SDKs
+    were already installed (10.0.303, 10.0.404). Bumped NuGet packages to
+    current versions tested against the new target:
+    `Microsoft.NET.Test.Sdk` 17.14.1→18.13.0, `xunit.runner.visualstudio`
+    3.1.4→4.0.2 (still runs `xunit` v2 tests fine per its own docs, so
+    `xunit` stayed at 2.9.3 rather than migrating to v3), `coverlet.collector`
+    6.0.4→10.1.1. Dropped the explicit `System.Drawing.Common`
+    `PackageReference` entirely — NuGet's pruning feature now flags it
+    (`NU1510`) as automatically supplied by the Windows Desktop shared
+    framework on `net10.0-windows`, so an explicit reference is redundant
+    (it still built fine either way; removed to clear the warning).
+    `dotnet publish` with the exact flags in this doc's Deployment section
+    still produces a ~1.5MB framework-dependent single-file exe —
+    unchanged. Full test suite (45 tests) passes on the new target.
+  - **Verified the Ollama path end to end against a live Ollama 0.40.21
+    instance** with `qwen3-vl:8b` — sent the app's exact `/api/generate`
+    request shape (`options.num_ctx: 8192`, `options.temperature: 0`,
+    base64 image), got back a clean `response` field with the model's
+    `thinking` content in its own separate field, confirming
+    `OllamaVisionService` (which only reads `response`) is unaffected by
+    thinking-capable models. `Ollama.Model` was already fully
+    config-driven (no code change needed) — confirmed by testing
+    `qwen3-vl:8b` (pulled) and inspecting `qwen3-vl:4b` (also pulled)
+    without touching `OllamaVisionService`. `qwen3.5:9b` was not pulled
+    locally to test directly, but research surfaced a real compatibility
+    risk worth flagging rather than coding around: a known Ollama issue
+    reports Qwen3.5's vision responses can land in the `thinking` field
+    instead of `response` when an image is attached, which would make
+    `OllamaVisionService` see an empty response and fail with its
+    existing "contained no text content" error — a clean failure, not
+    silent corruption, so nothing was special-cased for it. If `J` A/Bs
+    `qwen3.5:9b` and hits this, the fix is model-specific (e.g. requesting
+    `/api/chat` instead of `/api/generate`, or a `think: false` request
+    flag), not a default-path change. Separately, small Qwen3.5 variants
+    (0.8B–9B) reportedly ship with thinking off by default, so no
+    `think`-suppression option was added to `OllamaGenerateOptions`.
+  - **Added `Gemini.Model` to `GeminiSettings`** (`appsettings.local.json`),
+    matching how `Grok`/`Mistral`/`Ollama` already expose their model as
+    config. `GeminiVisionService` now takes `model` as a constructor
+    parameter instead of a hardcoded `const string Model =
+    "gemini-2.5-flash"` — that tag is deprecated and (per Google's Gemini
+    API docs/changelog as of this date) auto-routes to
+    `gemini-3.5-flash-lite` as of 2026-12-01 at that model's rates, so
+    pinning it directly avoids an unannounced-to-us rate/model swap.
+    Default changed to `gemini-3.5-flash-lite` (current cost-effective
+    Flash-tier model, vision-capable, the same tier `gemini-2.5-flash`
+    occupied). An existing `appsettings.local.json` missing `Gemini.Model`
+    still works — `GeminiSettings.Model`'s property initializer supplies
+    the default on deserialization, same pattern as the other providers'
+    settings classes.
+  - **Bumped `Grok.Model`'s default** from `grok-2-vision-1212` (no longer
+    in xAI's model list) to `grok-4.3` — per xAI's docs, several older/
+    cheaper model families (`grok-4`, `grok-4.1-fast`, `grok-4-fast`,
+    `grok-3`) were retired 2026-05-15 and now redirect to `grok-4.3`,
+    which remains vision-capable and is the natural "stable, not the
+    bleeding-edge newest" default compared to e.g. `grok-4.7`.
+  - **Sanity-checked `Mistral.Model`'s default
+    (`mistral-small-latest`)** — confirmed via Mistral's docs that the
+    alias now points to Mistral Small 4 (released 2026-03), which folded
+    Pixtral's vision capability into the base model and still accepts the
+    same `image_url` content-part shape `MistralVisionService` already
+    sends. No change needed.
+  - `appsettings.example.json` updated to match: `Gemini.Model` added,
+    `Grok.Model` bumped. `Mistral.Model` and `Ollama.Model` unchanged.
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
