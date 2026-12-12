@@ -189,8 +189,8 @@ Field notes:
   modified (tempered/masterworked/enchanted/imprinted) or is locked
 - `horadric`: `true` when the item is a Horadric item (Season 16) — the
   word "Horadric" appears in its type line (e.g. "Ancestral Horadric
-  Legendary Helm"). The Horadric line itself (green, sitting just above
-  the Legendary power) is still captured in `affixes` in tooltip order
+  Legendary Helm"). The Horadric line itself (gold star bullet with the set
+  name in green text, sitting just above the Legendary power) is still captured in `affixes` in tooltip order
   like any other stat line — the flag only marks the item, it doesn't
   move the line. Whether that line is currently active (it shows dimmed
   until its Talisman set's 2-piece bonus is active) is live character
@@ -865,10 +865,16 @@ instance will fail.
   16 screenshots** (S16-2). The prompt's guidance was written from the
   handoff's description, not a live capture. Specifically open: the
   exact wording/position of a set name on a Charm tooltip, whether any
-  Seal ever names one set of its own (vs. always listing several), and
-  whether the Horadric line's icon is reliably distinguishable as green
-  from Greater Affix orange on an actual screenshot. Revisit once J has
-  captured a real Horadric item and a set Charm.
+  Seal ever names one set of its own (vs. always listing several).
+  Revisit once J has captured a set Charm and a Seal.
+  **Partly answered 2026-12-12** by a real Horadric amulet capture
+  (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): extraction of
+  `horadric`, `talismanSet` and the set-count line works. The Horadric
+  line's bullet is NOT green: it's the same gold star as the Imprinted
+  legendary-power line right below it, and only the set name text is
+  green ("+1 Set count to Spellbound Steel."). The model wrongly flagged
+  that line and an enchanted (reroll-icon) affix as Greater Affixes; fix
+  in `handoffs/s16-3-greater-affix-false-positives.md`.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
