@@ -742,10 +742,15 @@ register the same global hotkeys, and the second instance will fail.
   16 screenshots** (S16-2). The prompt's guidance was written from the
   handoff's description, not a live capture. Specifically open: the
   exact wording/position of a set name on a Charm tooltip, whether any
-  Seal ever names one set of its own (vs. always listing several), and
-  whether the Horadric line's icon is reliably distinguishable as green
-  from Greater Affix orange on an actual screenshot. Revisit once J has
-  captured a real Horadric item and a set Charm.
+  Seal ever names one set of its own (vs. always listing several).
+  Revisit once J has captured a set Charm and a Seal.
+  **Partly answered 2026-12-12** by a real Horadric amulet capture
+  (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): the Horadric
+  line's bullet is NOT green. It's the same gold star as the Imprinted
+  legendary-power line right below it; only the set name text is green
+  ("+1 Set count to Spellbound Steel."). The type line can wrap onto two
+  lines. The S16-2 prompt's "green icon" guidance was wrong and the scan
+  came back as a plain Legendary — fix in `handoffs/s16-3-horadric-detection-fix.md`.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
