@@ -36,6 +36,10 @@ over robustness, scalability, or high-availability concerns.
    no save to `data/characters/`. This is a throwaway lookup for pasting a
    single item into an AI assistant mid-session — not part of gear
    tracking, and doesn't touch `ItemDatabaseService`.
+8. **MCP server (live read access)** — While the app runs, a read-only
+   MCP server lets an AI assistant (Claude Desktop, Claude Code) pull the
+   saved character data itself instead of the user exporting/pasting it.
+   Complements Export, doesn't replace it. See MCP Server below.
 
 No fallback LLM providers needed (hobby scope) — if a provider is
 rate-limited, just wait and retry.
@@ -58,11 +62,68 @@ for comparison), so they never drive a design or prompt decision.
   bundled licensed audio asset needed — a small synthesized tone (or
   `SystemSounds.Asterisk` as a trivial fallback) is enough for hobby scope.
 
+## MCP Server
+A read-only Model Context Protocol server hosted **inside the running
+Diabolical process**, so an AI assistant can read the saved equipment
+JSON directly. Scope is equipment only.
+
+**Tools (exactly three, all read-only):**
+- `list_characters` — every saved character with its name, class and
+  `lastUpdated`.
+- `get_equipment(character)` — the character's whole file: every
+  category, including `seal` and `charm`. Same JSON shape as Export.
+- `get_slot(character, slot)` — one equipment category in full. For a
+  single-instance slot that's one item; for `ring`/`weapon`/`charm` it's
+  every item in that category (the schema can't tell ring 1 from ring 2,
+  so there's no per-item index). Items use the same slot-inlined shape as
+  `ItemDatabaseService.SerializeItem` / Quick Copy.
+
+Character and slot names match case-insensitively, the same way the rest
+of the app treats them. An unknown character or an empty/unknown slot is
+a clear tool error naming what does exist, never an empty character
+silently created the way `LoadAsync` does for the capture flow. A
+corrupted character file is reported as an error, not as empty gear.
+
+**Deliberately not included:** `search_items` (the assistant can filter
+the full equipment itself), any LLM-backed search, any write tool (the
+capture → review → save flow stays the only way data changes), and MCP
+resources or prompts.
+
+**Hosting & transport:** Streamable HTTP on loopback, via the official
+MCP C# SDK's ASP.NET Core integration (`ModelContextProtocol.AspNetCore`),
+running a small Kestrel host alongside the WPF app. In-app rather than a
+separate exe because the user always has Diabolical open while using the
+assistant, and stdio isn't an option for an in-app server (a stdio server
+is a process the client launches). Stateless mode is enough: three
+read-only tools, no server-to-client notifications, no session state.
+- Binds to `127.0.0.1` only, hardcoded, never configurable to a LAN
+  address. No auth token: loopback + read-only is the trust boundary for
+  hobby scope.
+- Starts with the app when enabled, stops on exit. If the port is taken,
+  the app keeps working and says so in the status list. It never blocks
+  the UI thread and never touches WPF objects; tools read character files
+  through `ItemDatabaseService` (saves are already atomic via temp-file +
+  move, so a concurrent read never sees a half-written file).
+- Each tool call is noted in the status list (e.g. "MCP: get_equipment
+  MyBarb"), so the user can see the assistant reading.
+
+**Connecting clients** (default port 47474, endpoint path `/mcp`):
+- Claude Code: `claude mcp add --transport http diabolical
+  http://127.0.0.1:47474/mcp`
+- Claude Desktop: `claude_desktop_config.json` only accepts stdio servers,
+  and Custom Connectors are opened from Anthropic's cloud so they can't
+  reach localhost. Use the `mcp-remote` bridge (needs Node.js):
+  `"command": "npx", "args": ["-y", "mcp-remote",
+  "http://127.0.0.1:47474/mcp", "--transport", "http-only"]`.
+
 ## Tech Stack
 - **C# + WPF** (.NET, Windows-only)
 - `System.Net.Http.HttpClient` — direct REST calls to vision providers (no SDK)
 - `System.Text.Json` — serialization
 - Local JSON files for storage — no database engine
+- Official MCP C# SDK (`ModelContextProtocol.AspNetCore`) + ASP.NET Core
+  (Kestrel) for the in-app MCP server — the one place an SDK is used,
+  per the "SDKs only for genuinely complex logic" dependency policy
 
 ## JSON Schema (character equipment file)
 ```json
@@ -232,7 +293,8 @@ Diabolical/
 │       │   ├── HotkeyManager.cs           # global hotkey registration
 │       │   ├── AppSettingsLoader.cs
 │       │   ├── RepoPaths.cs
-│       │   └── DarkTitleBar.cs
+│       │   ├── DarkTitleBar.cs
+│       │   └── Mcp/                       # in-app MCP server host + read-only equipment tools
 │       │
 │       ├── Models/
 │       │   ├── EquipmentItem.cs
@@ -278,6 +340,10 @@ output (~a few MB vs. ~160MB self-contained). Does not reduce runtime
 memory usage (the CLR + WPF stack still loads into the process either
 way) — this is a disk-footprint choice, not a memory one.
 
+The in-app MCP server also needs the **ASP.NET Core 10 Runtime** on that
+machine (a separate download from the Desktop Runtime; the .NET 10 SDK on
+a dev machine already includes both).
+
 Copy the resulting `publish/` output to a separate folder outside the
 repo, alongside its own `appsettings.local.json` and `data/characters/`.
 `RepoPaths.FindRepoRoot()` already supports this with no code changes —
@@ -286,7 +352,8 @@ directory when none is found, which is exactly where the standalone
 copy's config/data live.
 
 Don't run the dev build and a standalone copy simultaneously — both
-register the same global hotkeys, and the second instance will fail.
+register the same global hotkeys (and the same MCP port), and the second
+instance will fail.
 
 ## Config & Secrets
 - Vision provider credentials/config live in `appsettings.local.json`, gitignored.
@@ -296,6 +363,10 @@ register the same global hotkeys, and the second instance will fail.
   non-colliding bindings (e.g. `Ctrl+Alt+D` and `Ctrl+Alt+C`).
 - `appsettings.local.json` also has a top-level `YoloMode` boolean
   (default `false`) — see Decisions Log for what it skips.
+- `appsettings.local.json` has an `Mcp` block: `Enabled` (default
+  `false`, so an older config without the block runs with no listener)
+  and `Port` (default `47474`). There is no bind-address setting; the
+  server is loopback-only by design.
 - `.gitignore` includes:
   ```
   bin/
@@ -733,6 +804,38 @@ register the same global hotkeys, and the second instance will fail.
     tooltip with this model (Ollama appears to cap image tokens itself),
     so most of the slowness was the thinking, not the image size. It
     still trims upload size and cloud-provider token cost.
+
+- **Read-only MCP server, hosted in-app** (J, 2026-12-12). Lets the AI
+  assistant read the character database live instead of the user
+  exporting/pasting JSON; modelled on GrimWatch's MCP server but scoped
+  to equipment. Decided:
+  - **Three tools only:** `list_characters`, `get_equipment(character)`,
+    `get_slot(character, slot)`. Seal and Charms come along as ordinary
+    categories, same as everywhere else in the schema.
+  - **Not included:** `search_items` (J: the frontier assistant can
+    filter the full equipment itself), LLM-backed search, write tools,
+    and MCP resources/prompts. Writes stay exclusively in the
+    capture → review → save flow, so the "LLM output isn't blindly
+    trusted" review step can't be bypassed through MCP.
+  - **In-app, not a separate exe** (J: Diabolical is always running when
+    the assistant is used). That rules out stdio, which is client-
+    launched, so the transport is **Streamable HTTP on `127.0.0.1`**.
+  - **Dependencies:** the official MCP C# SDK's ASP.NET Core package and
+    the ASP.NET Core shared framework, hosted as a background Kestrel
+    server in the WPF process. Consequence: deployment needs the ASP.NET
+    Core 10 Runtime next to the Desktop Runtime. Hand-rolling Streamable
+    HTTP over `HttpListener` to avoid that was rejected: the protocol is
+    exactly the "genuinely complex logic" the dependency policy reserves
+    SDKs for.
+  - **Tool output reuses the existing serializers** (`Serialize` for a
+    whole character, `SerializeItem` for slot items), so the AI-facing
+    JSON is identical whether it arrives by Export, Quick Copy or MCP.
+  - **No auth token, loopback-only bind, opt-in `Mcp.Enabled`.** The app
+    runs elevated, so any local process could reach the port; accepted
+    because the server is read-only and exposes only gear data.
+  - **Claude Desktop connects through `mcp-remote`**, since its config
+    file is stdio-only and Custom Connectors can't reach localhost.
+    Claude Code connects to the HTTP URL directly.
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
