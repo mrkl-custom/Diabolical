@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Diabolical.Models;
 using Diabolical.Services;
+using Diabolical.Services.Mcp;
 using Microsoft.Win32;
 
 namespace Diabolical.Views;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<string> _statusMessages = new();
     private readonly ProviderStatusPresenter _statusPresenter;
     private bool _yoloMode;
+    private McpServerHost? _mcpServer;
 
     private string CurrentCharacterName => CharacterComboBox.Text.Trim();
 
@@ -72,6 +74,15 @@ public partial class MainWindow : Window
             VisionProviderComboBox.ItemsSource = new[] { "Gemini", "Ollama", "Grok", "Mistral" };
             VisionProviderComboBox.SelectedItem = settings.VisionProvider;
             VisionProviderComboBox.IsEnabled = true;
+
+            if (settings.Mcp.Enabled)
+            {
+                // Status callbacks arrive on Kestrel threads; hop to the UI thread.
+                _mcpServer = new McpServerHost(settings.Mcp, ItemDatabaseService.DefaultDataDirectory,
+                    message => Dispatcher.BeginInvoke(() => AppendStatus(message)));
+                var server = _mcpServer;
+                _ = Task.Run(server.StartAsync);
+            }
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
         {
@@ -389,6 +400,13 @@ public partial class MainWindow : Window
     {
         _providerStatusTimer.Stop();
         _hotkeyManager?.Dispose();
+
+        // Off the UI thread, bounded, so a stuck request can't hang shutdown.
+        if (_mcpServer is { } server)
+        {
+            Task.Run(() => server.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(3));
+        }
+
         base.OnClosed(e);
     }
 }

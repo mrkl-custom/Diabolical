@@ -69,6 +69,26 @@ public class ItemDatabaseService
         }
     }
 
+    /// <summary>
+    /// Read-only counterpart to LoadAsync for callers that must never invent a character
+    /// (the MCP server): returns null when no file exists, and lets a corrupted file's
+    /// JsonException propagate instead of quietly starting over.
+    /// </summary>
+    public async Task<CharacterEquipment?> LoadExistingAsync(string characterName, CancellationToken cancellationToken = default)
+    {
+        var path = GetFilePath(characterName);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        await using var stream = File.OpenRead(path);
+        var character = await JsonSerializer.DeserializeAsync<CharacterEquipment>(stream, SerializerOptions, cancellationToken)
+            ?? throw new JsonException("The file contains JSON null.");
+        character.Equipment = NormalizeSlotKeys(character.Equipment);
+        return character;
+    }
+
     public async Task SaveAsync(CharacterEquipment character, CancellationToken cancellationToken = default)
     {
         character.LastUpdated = DateTime.UtcNow;
@@ -195,7 +215,18 @@ public class ItemDatabaseService
     /// item alone has no category signal, and that's the point of copying it in the first
     /// place (as context for an AI assistant).
     /// </summary>
-    public static string SerializeItem(string slot, EquipmentItem item)
+    public static string SerializeItem(string slot, EquipmentItem item) =>
+        ToItemNode(slot, item).ToJsonString(SerializerOptions);
+
+    /// <summary>
+    /// Serializes several items of one category as a JSON array of SerializeItem-shaped
+    /// objects (the MCP server's get_slot), so a multi-item category reads exactly like
+    /// copying each item one at a time.
+    /// </summary>
+    public static string SerializeItems(string slot, IEnumerable<EquipmentItem> items) =>
+        new JsonArray(items.Select(item => (JsonNode)ToItemNode(slot, item)).ToArray()).ToJsonString(SerializerOptions);
+
+    private static JsonObject ToItemNode(string slot, EquipmentItem item)
     {
         var itemNode = JsonSerializer.SerializeToNode(item, SerializerOptions)!.AsObject();
         var output = new JsonObject { ["slot"] = slot };
@@ -204,7 +235,7 @@ public class ItemDatabaseService
             output[property.Key] = property.Value?.DeepClone();
         }
 
-        return output.ToJsonString(SerializerOptions);
+        return output;
     }
 
     /// <summary>
@@ -233,6 +264,9 @@ public class ItemDatabaseService
     }
 
     private string GetFilePath(string characterName) => Path.Combine(_dataDirectory, $"{characterName}.json");
+
+    /// <summary>data/characters under the repo root (or next to the exe in a standalone copy).</summary>
+    public static string DefaultDataDirectory => ResolveDefaultDataDirectory();
 
     private static string ResolveDefaultDataDirectory() =>
         Path.Combine(RepoPaths.FindRepoRoot(), "data", "characters");

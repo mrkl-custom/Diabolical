@@ -23,4 +23,11 @@
     <Resource Include="Resources\diabolical.jpg" />
   </ItemGroup>
 
+  <!-- In-app MCP server (CLAUDE.md "MCP Server"): Kestrel needs the ASP.NET Core shared
+       framework next to WPF's. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
 </Project>

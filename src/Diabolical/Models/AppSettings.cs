@@ -15,6 +15,15 @@ public class AppSettings
     /// "are you sure" prompt on equipment removal — actions apply immediately.
     /// </summary>
     public bool YoloMode { get; set; }
+
+    /// <summary>In-app read-only MCP server. Missing block = defaults (off).</summary>
+    public McpSettings Mcp { get; set; } = new();
+}
+
+public class McpSettings
+{
+    public bool Enabled { get; set; }
+    public int Port { get; set; } = 47474;
 }
 
 public class GeminiSettings

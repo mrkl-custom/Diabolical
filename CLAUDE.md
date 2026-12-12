@@ -36,6 +36,10 @@ over robustness, scalability, or high-availability concerns.
    no save to `data/characters/`. This is a throwaway lookup for pasting a
    single item into an AI assistant mid-session — not part of gear
    tracking, and doesn't touch `ItemDatabaseService`.
+8. **MCP server (alternate read path)** — while the app runs with
+   `Mcp.Enabled`, an AI assistant (Claude Code, Claude Desktop) can read
+   saved equipment directly over MCP instead of the user exporting and
+   pasting JSON. Read-only; see MCP Server below.
 
 No fallback LLM providers needed (hobby scope) — if a provider is
 rate-limited, just wait and retry.
@@ -58,10 +62,43 @@ for comparison), so they never drive a design or prompt decision.
   bundled licensed audio asset needed — a small synthesized tone (or
   `SystemSounds.Asterisk` as a trivial fallback) is enough for hobby scope.
 
+## MCP Server
+- Hosted **inside the running app** with the official MCP C# SDK
+  (`ModelContextProtocol.AspNetCore`), Streamable HTTP transport,
+  stateless mode, on a background Kestrel host. Never on the UI thread,
+  never touches WPF objects; status lines are marshalled to the UI by
+  `MainWindow`.
+- Binds **`127.0.0.1` only**, port `Mcp.Port` (default `47474`), path
+  `/mcp` → `http://127.0.0.1:47474/mcp`. No bind-address setting, no
+  auth. Host-header filtering (loopback names only) blocks DNS-rebinding
+  requests from a browser.
+- **Exactly three read-only tools** (`Services/Mcp/DiabolicalMcpTools.cs`):
+  - `list_characters` — `[{ character, class, lastUpdated }]` for every
+    saved character (an unreadable file is listed with an `error` field
+    rather than failing the whole call).
+  - `get_equipment(character)` — the whole character, same JSON as Export
+    (`ItemDatabaseService.Serialize`).
+  - `get_slot(character, slot)` — a JSON array of the category's items,
+    each in the Quick Copy / "Copy JSON" slot-inlined shape
+    (`ItemDatabaseService.SerializeItems` → same node builder as
+    `SerializeItem`). Always an array, even for single-item slots.
+- Character names match existing files case-insensitively and only
+  against `ListCharacterNames()` (so no path built from raw input). Reads
+  go through `ItemDatabaseService.LoadExistingAsync`, which never creates
+  a character and lets corruption surface as an error.
+- Errors come back as MCP tool errors (`isError: true`): unknown
+  character lists the known ones; unknown/empty slot lists the slots that
+  have items; a corrupted file says so.
+- Status list: one line on start (with URL), one on failure (e.g. port in
+  use — the rest of the app keeps working), one per tool call.
+- Out of scope: write tools, search, MCP resources/prompts, a settings UI.
+
 ## Tech Stack
 - **C# + WPF** (.NET, Windows-only)
 - `System.Net.Http.HttpClient` — direct REST calls to vision providers (no SDK)
 - `System.Text.Json` — serialization
+- `ModelContextProtocol.AspNetCore` + the ASP.NET Core shared framework —
+  in-app MCP server only
 - Local JSON files for storage — no database engine
 
 ## JSON Schema (character equipment file)
@@ -232,7 +269,10 @@ Diabolical/
 │       │   ├── HotkeyManager.cs           # global hotkey registration
 │       │   ├── AppSettingsLoader.cs
 │       │   ├── RepoPaths.cs
-│       │   └── DarkTitleBar.cs
+│       │   ├── DarkTitleBar.cs
+│       │   └── Mcp/
+│       │       ├── DiabolicalMcpTools.cs  # the three read-only MCP tools (Kestrel-free, unit tested)
+│       │       └── McpServerHost.cs       # background Kestrel host, loopback-only
 │       │
 │       ├── Models/
 │       │   ├── EquipmentItem.cs
@@ -278,6 +318,14 @@ output (~a few MB vs. ~160MB self-contained). Does not reduce runtime
 memory usage (the CLR + WPF stack still loads into the process either
 way) — this is a disk-footprint choice, not a memory one.
 
+The in-app MCP server adds a framework reference to
+`Microsoft.AspNetCore.App`, so the machine also needs the **ASP.NET Core
+Runtime 10** (the .NET 10 *Hosting Bundle* or the *ASP.NET Core Runtime*
+installer) next to the Desktop Runtime. The publish command above works
+unchanged (single-file exe ~3.8 MB, both frameworks listed in its
+runtimeconfig); this is required even with `Mcp.Enabled: false`, since
+the runtime resolves frameworks at startup.
+
 Copy the resulting `publish/` output to a separate folder outside the
 repo, alongside its own `appsettings.local.json` and `data/characters/`.
 `RepoPaths.FindRepoRoot()` already supports this with no code changes —
@@ -296,6 +344,9 @@ register the same global hotkeys, and the second instance will fail.
   non-colliding bindings (e.g. `Ctrl+Alt+D` and `Ctrl+Alt+C`).
 - `appsettings.local.json` also has a top-level `YoloMode` boolean
   (default `false`) — see Decisions Log for what it skips.
+- `appsettings.local.json` has an `Mcp` block: `Enabled` (default
+  `false`) and `Port` (default `47474`). A config without the block loads
+  with those defaults.
 - `.gitignore` includes:
   ```
   bin/
@@ -733,6 +784,36 @@ register the same global hotkeys, and the second instance will fail.
     tooltip with this model (Ollama appears to cap image tokens itself),
     so most of the slowness was the thinking, not the image size. It
     still trims upload size and cloud-provider token cost.
+
+- **Read-only MCP server, hosted in-app** (MCP-1, 2026-12-12). Lets an
+  AI assistant read saved equipment while Diabolical runs, replacing the
+  export-and-paste step for assistants that speak MCP. Details in the MCP
+  Server section. Implementation notes:
+  - `ModelContextProtocol.AspNetCore` 2.4.1 + `FrameworkReference
+    Microsoft.AspNetCore.App`. `WebApplication.CreateSlimBuilder`, logging
+    providers cleared, started via `Task.Run` from `MainWindow` and
+    stopped (bounded, 2-3 s) in `OnClosed`.
+  - Stateless is set explicitly even though SDK 2.4 already defaults to
+    it (the 2026-07-28 protocol revision dropped sessions).
+  - Tool errors throw `McpException`; the SDK prefixes the message with
+    "An error occurred invoking '<tool>':" and sets `isError`.
+  - `ItemDatabaseService` gained `LoadExistingAsync` (null when missing,
+    throws on corruption — the opposite of `LoadAsync`'s on-purpose
+    create-fresh behaviour), `SerializeItems`, and `DefaultDataDirectory`.
+    The MCP host uses its own `ItemDatabaseService` instance, so the UI's
+    `Warning` event is never raised from a Kestrel thread.
+  - Added beyond the handoff: Host-header filtering against DNS
+    rebinding; `list_characters` reports a corrupted file per entry
+    instead of failing the whole list; tool annotations
+    `readOnly/idempotent/openWorld=false`.
+  - Verified with a non-elevated harness hosting the real
+    `McpServerHost` against the real `data/characters`: JSON-RPC
+    `initialize`, `tools/list`, all three tools, both error paths, a
+    400 for a foreign Host header, connection refused on both LAN
+    addresses, and a clean "address already in use" status line. Not yet
+    verified: the elevated app itself and `claude mcp add` / Claude
+    Desktop against it (needs a UAC prompt while another instance was
+    running).
 
 ## Open Decisions (not yet finalized)
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of

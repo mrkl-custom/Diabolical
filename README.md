@@ -43,7 +43,8 @@ documentation, images and user interface has been done using LLM.
 
 - Windows 10/11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build
-  (or just the **.NET 10 Desktop Runtime** to run a published copy)
+  (or the **.NET 10 Desktop Runtime** plus the **ASP.NET Core 10 Runtime**
+  to run a published copy)
 - A vision provider — one of:
   - A **Google Gemini API key** ([Google AI Studio](https://aistudio.google.com/)), or
   - A local **[Ollama](https://ollama.com/)** install with a vision-capable
@@ -86,7 +87,8 @@ copy appsettings.example.json appsettings.local.json
   },
   "Hotkey":          { "Modifiers": "Control+Alt", "Key": "D" },  // capture & save
   "QuickCopyHotkey": { "Modifiers": "Control+Alt", "Key": "C" },  // capture to clipboard
-  "YoloMode": false
+  "YoloMode": false,
+  "Mcp": { "Enabled": false, "Port": 47474 }  // read-only MCP server, see below
 }
 ```
 
@@ -114,7 +116,8 @@ dotnet publish src/Diabolical/Diabolical.csproj -c Release -r win-x64 --self-con
 Copy the `publish/` output to a folder outside the repo and place an
 `appsettings.local.json` next to the exe — the app finds its config and
 creates its `data/characters/` folder alongside itself when no repo root is
-present. Requires the .NET 10 Desktop Runtime.
+present. Requires the .NET 10 Desktop Runtime and the ASP.NET Core 10
+Runtime.
 
 > Don't run the dev build and a standalone copy at the same time — both
 > register the same global hotkeys, and the second instance will fail.
@@ -153,6 +156,33 @@ This is the point of the app:
 Paste the result into your AI assistant of choice as context for gear and
 build questions.
 
+### Letting an AI assistant read your gear (MCP)
+
+Instead of copy-pasting, Diabolical can serve your saved equipment to an
+MCP-capable assistant while the app is running. It's read-only and only
+listens on `127.0.0.1` (not reachable from your network). Turn it on in
+`appsettings.local.json`:
+
+```json
+"Mcp": { "Enabled": true, "Port": 47474 }
+```
+
+Restart Diabolical; the status list shows
+`MCP server listening on http://127.0.0.1:47474/mcp`. Then connect:
+
+- **Claude Code:**
+  `claude mcp add --transport http diabolical http://127.0.0.1:47474/mcp`
+- **Claude Desktop** (via [`mcp-remote`](https://www.npmjs.com/package/mcp-remote),
+  needs Node.js), in `claude_desktop_config.json`:
+  ```json
+  { "mcpServers": { "diabolical": {
+      "command": "npx", "args": ["mcp-remote", "http://127.0.0.1:47474/mcp"] } } }
+  ```
+
+Tools: `list_characters`, `get_equipment(character)`,
+`get_slot(character, slot)`. Ask e.g. "Using diabolical, what rings is
+Ruusunen wearing?"
+
 ### Quick Copy
 
 For one-off lookups mid-session, press the Quick Copy hotkey (default
@@ -173,7 +203,8 @@ Provider** status box shows connectivity plus live activity
 - Everything is stored locally: character JSON under `data/characters/`,
   exports under `data/exports/`. Both are gitignored, as is
   `appsettings.local.json`.
-- The only network traffic is the cropped screenshot sent to your configured
+- The optional MCP server listens on `127.0.0.1` only and is read-only.
+- The only outbound network traffic is the cropped screenshot sent to your configured
   vision provider — Google's API if you chose Gemini, or your own machine if
   you chose Ollama.
 
