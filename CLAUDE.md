@@ -93,6 +93,15 @@ for comparison), so they never drive a design or prompt decision.
   use — the rest of the app keeps working), one per tool call.
 - Out of scope: write tools, search, MCP resources/prompts, a settings UI.
 
+**Connecting clients** (default port 47474, endpoint path `/mcp`):
+- Claude Code: `claude mcp add --transport http diabolical
+  http://127.0.0.1:47474/mcp`
+- Claude Desktop: `claude_desktop_config.json` only accepts stdio servers,
+  and Custom Connectors are opened from Anthropic's cloud so they can't
+  reach localhost. Use the `mcp-remote` bridge (needs Node.js):
+  `"command": "npx", "args": ["-y", "mcp-remote",
+  "http://127.0.0.1:47474/mcp", "--transport", "http-only"]`.
+
 ## Tech Stack
 - **C# + WPF** (.NET, Windows-only)
 - `System.Net.Http.HttpClient` — direct REST calls to vision providers (no SDK)
@@ -334,7 +343,8 @@ directory when none is found, which is exactly where the standalone
 copy's config/data live.
 
 Don't run the dev build and a standalone copy simultaneously — both
-register the same global hotkeys, and the second instance will fail.
+register the same global hotkeys (and the same MCP port), and the second
+instance will fail.
 
 ## Config & Secrets
 - Vision provider credentials/config live in `appsettings.local.json`, gitignored.
@@ -784,6 +794,38 @@ register the same global hotkeys, and the second instance will fail.
     tooltip with this model (Ollama appears to cap image tokens itself),
     so most of the slowness was the thinking, not the image size. It
     still trims upload size and cloud-provider token cost.
+
+- **Read-only MCP server, hosted in-app** (J, 2026-12-12). Lets the AI
+  assistant read the character database live instead of the user
+  exporting/pasting JSON; modelled on GrimWatch's MCP server but scoped
+  to equipment. Decided:
+  - **Three tools only:** `list_characters`, `get_equipment(character)`,
+    `get_slot(character, slot)`. Seal and Charms come along as ordinary
+    categories, same as everywhere else in the schema.
+  - **Not included:** `search_items` (J: the frontier assistant can
+    filter the full equipment itself), LLM-backed search, write tools,
+    and MCP resources/prompts. Writes stay exclusively in the
+    capture → review → save flow, so the "LLM output isn't blindly
+    trusted" review step can't be bypassed through MCP.
+  - **In-app, not a separate exe** (J: Diabolical is always running when
+    the assistant is used). That rules out stdio, which is client-
+    launched, so the transport is **Streamable HTTP on `127.0.0.1`**.
+  - **Dependencies:** the official MCP C# SDK's ASP.NET Core package and
+    the ASP.NET Core shared framework, hosted as a background Kestrel
+    server in the WPF process. Consequence: deployment needs the ASP.NET
+    Core 10 Runtime next to the Desktop Runtime. Hand-rolling Streamable
+    HTTP over `HttpListener` to avoid that was rejected: the protocol is
+    exactly the "genuinely complex logic" the dependency policy reserves
+    SDKs for.
+  - **Tool output reuses the existing serializers** (`Serialize` for a
+    whole character, `SerializeItem` for slot items), so the AI-facing
+    JSON is identical whether it arrives by Export, Quick Copy or MCP.
+  - **No auth token, loopback-only bind, opt-in `Mcp.Enabled`.** The app
+    runs elevated, so any local process could reach the port; accepted
+    because the server is read-only and exposes only gear data.
+  - **Claude Desktop connects through `mcp-remote`**, since its config
+    file is stdio-only and Custom Connectors can't reach localhost.
+    Claude Code connects to the HTTP URL directly.
 
 - **Read-only MCP server, hosted in-app** (MCP-1, 2026-12-12). Lets an
   AI assistant read saved equipment while Diabolical runs, replacing the
