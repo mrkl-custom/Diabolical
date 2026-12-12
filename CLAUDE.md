@@ -143,8 +143,8 @@ Field notes:
   modified (tempered/masterworked/enchanted/imprinted) or is locked
 - `horadric`: `true` when the item is a Horadric item (Season 16) — the
   word "Horadric" appears in its type line (e.g. "Ancestral Horadric
-  Legendary Helm"). The Horadric line itself (green, sitting just above
-  the Legendary power) is still captured in `affixes` in tooltip order
+  Legendary Helm"). The Horadric line itself (gold star bullet with the set
+  name in green text, sitting just above the Legendary power) is still captured in `affixes` in tooltip order
   like any other stat line — the flag only marks the item, it doesn't
   move the line. Whether that line is currently active (it shows dimmed
   until its Talisman set's 2-piece bonus is active) is live character
