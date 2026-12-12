@@ -745,12 +745,13 @@ register the same global hotkeys, and the second instance will fail.
   Seal ever names one set of its own (vs. always listing several).
   Revisit once J has captured a set Charm and a Seal.
   **Partly answered 2026-12-12** by a real Horadric amulet capture
-  (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): the Horadric
-  line's bullet is NOT green. It's the same gold star as the Imprinted
-  legendary-power line right below it; only the set name text is green
-  ("+1 Set count to Spellbound Steel."). The type line can wrap onto two
-  lines. The S16-2 prompt's "green icon" guidance was wrong and the scan
-  came back as a plain Legendary — fix in `handoffs/s16-3-horadric-detection-fix.md`.
+  (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): extraction of
+  `horadric`, `talismanSet` and the set-count line works. The Horadric
+  line's bullet is NOT green: it's the same gold star as the Imprinted
+  legendary-power line right below it, and only the set name text is
+  green ("+1 Set count to Spellbound Steel."). The model wrongly flagged
+  that line and an enchanted (reroll-icon) affix as Greater Affixes; fix
+  in `handoffs/s16-3-greater-affix-false-positives.md`.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
