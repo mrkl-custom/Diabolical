@@ -72,6 +72,18 @@ for comparison), so they never drive a design or prompt decision.
   list gets the rest of the window height, since ten slots plus a seal
   and six charms no longer fit beside a large log. Expanded/collapsed
   only lasts for the session (no setting).
+- **Equipment list has two views** — a "View" toggle with two mutually
+  exclusive options (not cumulative):
+  - **By slot** (default): rows in the game's paper-doll order, under
+    collapsible group headers: **Armor** (helm, chest, gloves, pants,
+    boots), **Weapons**, **Jewelry** (amulet, rings), **Talisman** (seal,
+    charms). Items within a category keep their stored order.
+  - **By priority**: rows ordered by their Priority value (best target
+    rank in the row's category), in two groups: **Upgrade targets**
+    (ranked rows) then **No target**. Ties keep slot order.
+  Clicking a column header gives a plain flat sort with grouping off;
+  picking a View again restores that view's order and groups. The view
+  and collapsed groups last for the session only.
 
 ## MCP Server
 - Hosted **inside the running app** with the official MCP C# SDK
@@ -1096,6 +1108,12 @@ instance will fail.
     the gear list ran out of room next to a status log that took half the
     window. The log now collapses to its newest line by default; see UX
     Feedback.
+  - **Equipment list views** (J, same pass): alphabetical slot order
+    scattered weapons/pants and split seal from charms. Now a "By slot"
+    view (game order, grouped Armor/Weapons/Jewelry/Talisman, default)
+    and a "By priority" view (ranked targets first, then "No target").
+    J: the two are alternatives, not stacked, so slot grouping never
+    gets in the way of the priority order.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list

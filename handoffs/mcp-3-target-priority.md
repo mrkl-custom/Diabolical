@@ -105,3 +105,35 @@ Open Decisions), per-slot rankings, High/Medium/Low labels.
 Update CLAUDE.md (Decisions Log, MCP Server, README's upgrade-targets
 notes) with anything implementation changes or surfaces, and flag back
 anything that contradicts the spec.
+
+## Addendum: equipment list views (J, after the first MCP-3 pass)
+
+If the rest of MCP-3 is already done, do this as a follow-up commit.
+
+**Goal:** make a slot easy to find. Today rows sort alphabetically by
+slot, so weapons and pants are "somewhere" in the list and the seal sits
+apart from the charms. See CLAUDE.md UX Feedback, "Equipment list has
+two views".
+
+- A **View** toggle above or beside the list (two-option segmented
+  control or a small combo), with two mutually exclusive views:
+  - **By slot** (default): game order helm, chest, gloves, pants, boots,
+    weapon, amulet, ring, seal, charm, under collapsible group headers
+    **Armor / Weapons / Jewelry / Talisman** with an item count in each
+    header. Items inside a category keep their stored order. Keep the
+    order and grouping in one place, not scattered through the view.
+  - **By priority**: rows ordered by the Priority column's value, in two
+    groups: **Upgrade targets** (ranked rows, #1 first) and **No target**
+    at the bottom. No slot grouping. Ties (every row of a multi-item
+    category shares one value) keep slot order.
+- Clicking any column header (including Priority) is a plain flat sort
+  with grouping off. Picking a View again restores its order and groups.
+- View choice and collapsed groups last for the session only, and
+  survive list reloads (a save, an MCP target write, switching
+  character) within it.
+- Out of scope: a persisted setting, custom user ordering, drag-to-sort.
+- Tests: the slot order and group mapping, and the By-priority ordering
+  (ranked, ties, unranked), outside WPF.
+- Verify: with J's character (seal, five charms, weapons), By slot shows
+  four groups in game order, By priority shows ranked targets at the top,
+  a header click flattens, and toggling the View brings the groups back.
