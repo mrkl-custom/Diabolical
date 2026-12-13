@@ -878,6 +878,7 @@ instance will fail.
     assumed, as before. Unit tests cover the math (per-monitor scale,
     mixed DPI, negative origin, clamping); the on-screen alignment still
     needs a manual check on the ultrawide.
+  - Handoff: `handoffs/capture-dpi-per-monitor.md`.
 
 - **Ollama requests send `think: false`, captures are downscaled, and an
   empty Ollama answer explains itself** (2026-12-10), after extraction on
