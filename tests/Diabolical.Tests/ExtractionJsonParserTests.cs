@@ -37,6 +37,24 @@ public class ExtractionJsonParserTests
     }
 
     [Fact]
+    public void ParseItemJson_SetCountLineFlaggedAsGreaterAffix_IsCleared()
+    {
+        const string json = """
+            {"slot":"amulet","name":"Test","nameSunbursts":1,"rarity":"Legendary","quality":"Ancestral","itemPower":900,
+             "affixes":[
+               {"bullet":"orange-sunburst","text":"x35% Vulnerable Damage Multiplier","greaterAffix":true},
+               {"bullet":"orange-sunburst","text":"+1 Set count to Spellbound Steel.","greaterAffix":true}],
+             "specialEffects":[],"transfigured":false,"modifiable":true,"horadric":true,"talismanSet":"Spellbound Steel"}
+            """;
+
+        var result = ExtractionJsonParser.ParseItemJson(json, "TestProvider");
+
+        Assert.True(result.Success);
+        Assert.True(result.Item!.Affixes[0].GreaterAffix);
+        Assert.False(result.Item.Affixes[1].GreaterAffix);
+    }
+
+    [Fact]
     public void ParseItemJson_HoradricItemWithTalismanSet_PopulatesBothFields()
     {
         const string json = """

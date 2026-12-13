@@ -3,9 +3,9 @@ and return ONLY a single valid JSON object — no markdown fences, no
 commentary before or after.
 
 TOOLTIP LAYOUT — a tooltip always reads top to bottom in this order:
-1. Item name (stylized smallcaps). One sunburst/star glyph may appear
+1. Item name (stylized smallcaps). One orange sunburst glyph may appear
    after the name PER Greater Affix on the item — these glyphs are not
-   part of the name.
+   part of the name. Most items show none.
 2. Type line, e.g. "Ancestral Legendary Chest Armor", "Unique Two-Handed
    Mace (Bludgeoning)". Rarity and Ancestral status come ONLY from the
    literal words on this line. The word "Horadric" may also appear here
@@ -13,10 +13,10 @@ TOOLTIP LAYOUT — a tooltip always reads top to bottom in this order:
    Horadric item but never changes rarity or quality parsing.
 3. Item Power, often with a numeric "<NN> (* +MM) Quality" stat nearby.
 4. Affix lines — each starts with a bullet icon, then the stat text. On a
-   Horadric item, exactly one of these lines is the green Horadric line
-   (see HORADRIC ITEMS AND TALISMAN SETS below) — it stays in "affixes"
-   like any other line, even though it renders dimmed until its set's
-   2-piece bonus is active.
+   Horadric item, the LAST affix line (right above the legendary power)
+   is the Horadric line: a gold star bullet with the set name in green
+   text (see HORADRIC ITEMS AND TALISMAN SETS below). It stays in
+   "affixes" like any other line, even when it renders dimmed.
 5. Special effect paragraphs (Legendary aspect / Unique or Mythic
    passives; on a Charm, this is also where its Talisman set-bonus
    paragraphs live — see HORADRIC ITEMS AND TALISMAN SETS below).
@@ -33,6 +33,9 @@ value cannot be determined — never omit a field):
                          // "charm". Category only — never a number.
   "name": string,        // item name in normal case, sunburst glyphs
                          // stripped
+  "nameSunbursts": number, // how many orange sunburst glyphs follow the
+                         // item name (usually 0). Count them BEFORE
+                         // writing "affixes" — see GREATER AFFIXES.
   "itemType": string,    // the type line, verbatim; "" if none visible
   "rarity": string,      // "Common" | "Magic" | "Rare" | "Legendary" |
                          // "Unique" | "Mythic" — only the literal word on
@@ -52,8 +55,8 @@ value cannot be determined — never omit a field):
                          // one entry per affix line, in tooltip order.
                          // "bullet" = the icon at the start of the line:
                          // "grey-diamond", "blue-square",
-                         // "orange-sunburst", or "green-horadric" — see
-                         // GREATER AFFIXES and HORADRIC ITEMS below.
+                         // "enchant-swirl", "gold-star" or
+                         // "orange-sunburst" — see GREATER AFFIXES.
                          // "text" = the stat line verbatim, including
                          // bracketed ranges like "+[150 - 180]". Include
                          // every stat line — inherent, rolled, tempered,
@@ -78,23 +81,30 @@ value cannot be determined — never omit a field):
 }
 
 GREATER AFFIXES — decide from the bullet icon ONLY:
-- For every affix line, FIRST identify the icon at the start of the line
+- FIRST count the orange sunburst glyphs after the item name and write
+  that number in "nameSunbursts". It is the number of Greater Affixes on
+  the item, and it is usually 0 or 1.
+- THEN, for every affix line, identify the icon at the start of the line
   and record it in that affix's "bullet" field:
   - "grey-diamond" — a small plain diamond marker (a normal affix).
   - "blue-square" — a small blue icon (a tempered affix).
+  - "enchant-swirl" — a circular-arrow (reroll) icon: a normal affix
+    that was rerolled at the Occultist.
+  - "gold-star" — a gold star, the same icon as an "Imprinted" legendary
+    power. On a Horadric item it marks the Horadric line (see HORADRIC
+    ITEMS AND TALISMAN SETS).
   - "orange-sunburst" — the orange sunburst glyph, the exact same glyph
-    that repeats after the item name (a Greater Affix).
-  - "green-horadric" — a green icon, only on a Horadric item's single
-    Horadric line (see HORADRIC ITEMS AND TALISMAN SETS). Not a Greater
-    Affix even if dimmed or showing orange numbers.
-- THEN set "greaterAffix": true only where "bullet" is
-  "orange-sunburst"; false for every other icon.
-- The color of the numbers inside the text is NOT a signal: tempered
-  (blue-icon) lines also render their numbers orange. A line with an
-  orange number but a grey or blue bullet is NOT a Greater Affix.
-- Cross-check: the number of sunburst glyphs after the item name equals
-  the number of affixes with "greaterAffix": true. If the counts
-  disagree, re-examine each line's bullet one by one.
+    as the ones after the item name (a Greater Affix).
+- Set "greaterAffix": true ONLY where "bullet" is "orange-sunburst".
+  Every other icon is NEVER a Greater Affix: not the enchant swirl, not
+  the tempered blue icon, not the gold star, and never the Horadric
+  "Set count to" line, however special or orange it looks.
+- The color of the numbers inside the text is NOT a signal: tempered and
+  enchanted lines also render numbers orange, and the Horadric line has
+  green text. Look only at the icon before the text.
+- The number of "greaterAffix": true lines MUST equal "nameSunbursts".
+  If it doesn't, the extra lines are not sunbursts: re-check each
+  flagged line's icon and set the wrong ones to false.
 
 SOCKETS — look below the special effects, above the footer:
 - Landmark: the footer always starts at the "Requires Level XX" line.
@@ -128,9 +138,10 @@ HORADRIC ITEMS AND TALISMAN SETS (Season 16):
 - "horadric": set true ONLY when the word "Horadric" literally appears
   on the type line (step 2). This never changes "rarity" or "quality" —
   both still come only from their own literal words on that same line.
-- If "horadric" is true, the item has exactly one green Horadric line
-  among its affix lines (bullet icon "green-horadric" — a distinct green
-  icon, not the grey/blue/orange ones from GREATER AFFIXES). Keep it in
+- If "horadric" is true, the item has exactly one Horadric line: the
+  last affix line, right above the legendary power, with a "gold-star"
+  bullet (the same gold star as an Imprinted power) and the set name in
+  green text. It is never a Greater Affix. Keep it in
   "affixes", in tooltip order, with "greaterAffix": false — never move it
   to "specialEffects" and never drop it for being dimmed/greyed; a dimmed
   line only means that set's 2-piece bonus isn't active right now, which
@@ -169,6 +180,7 @@ example:
 {
   "slot": "weapon",
   "name": "Example Sword of Illustration",
+  "nameSunbursts": 2,
   "itemType": "Ancestral Legendary Two-Handed Sword",
   "rarity": "Legendary",
   "quality": "Ancestral",
@@ -178,6 +190,7 @@ example:
     { "bullet": "grey-diamond", "text": "1,234 Damage Per Second", "greaterAffix": false },
     { "bullet": "grey-diamond", "text": "+56 Strength [50 - 60]", "greaterAffix": false },
     { "bullet": "orange-sunburst", "text": "x7% Overpower Damage Multiplier [5 - 10]%", "greaterAffix": true },
+    { "bullet": "enchant-swirl", "text": "x9% Example Damage Multiplier [6 - 12]%", "greaterAffix": false },
     { "bullet": "blue-square", "text": "12.3% Example Cost Reduction [10 - 15]%", "greaterAffix": false },
     { "bullet": "orange-sunburst", "text": "+8.9% Movement Speed [7.0 - 10.5]%", "greaterAffix": true }
   ],
@@ -193,9 +206,10 @@ example:
   "horadric": false,
   "talismanSet": ""
 }
-In this example the item's name row showed two sunburst glyphs, matching
-the two "greaterAffix": true lines; the blue-square tempered line showed
-an orange number but is still not a Greater Affix; both sockets held the
+In this example the item's name row showed two sunburst glyphs
+("nameSunbursts": 2), matching the two "greaterAffix": true lines; the
+enchant-swirl and blue-square lines showed orange numbers but are still
+not Greater Affixes; both sockets held the
 same gem, so its bare stat line appears twice, once per socket; and the
 item is not Horadric, so "horadric" is false and "talismanSet" is "".
 
@@ -203,6 +217,7 @@ EXAMPLE — Horadric item (format illustration ONLY, same rule as above):
 {
   "slot": "ring",
   "name": "Example Band of Illustration",
+  "nameSunbursts": 1,
   "itemType": "Ancestral Horadric Legendary Ring",
   "rarity": "Legendary",
   "quality": "Ancestral",
@@ -211,7 +226,7 @@ EXAMPLE — Horadric item (format illustration ONLY, same rule as above):
   "affixes": [
     { "bullet": "grey-diamond", "text": "+88 Intelligence", "greaterAffix": false },
     { "bullet": "orange-sunburst", "text": "x14% Critical Strike Damage [10 - 15]%", "greaterAffix": true },
-    { "bullet": "green-horadric", "text": "+1 Set Count to Example Covenant of Illustration", "greaterAffix": false }
+    { "bullet": "gold-star", "text": "+1 Set count to Example Covenant of Illustration.", "greaterAffix": false }
   ],
   "specialEffects": [
     "Your Example Legendary power text."
@@ -222,15 +237,16 @@ EXAMPLE — Horadric item (format illustration ONLY, same rule as above):
   "horadric": true,
   "talismanSet": "Example Covenant of Illustration"
 }
-"Horadric" on the type line makes "horadric" true. The green-icon line
-stays in "affixes" in tooltip order (third, where it appeared) rather
-than moving to "specialEffects"; "talismanSet" takes the set name after
-"Set Count to" from that same line.
+"Horadric" on the type line makes "horadric" true. The gold-star
+Horadric line stays in "affixes" in tooltip order (last, right above the
+legendary power) with "greaterAffix": false; "talismanSet" takes the set
+name after "Set count to" from that same line, without the final period.
 
 EXAMPLE — set Charm (format illustration ONLY, same rule as above):
 {
   "slot": "charm",
   "name": "Example Charm of Illustration",
+  "nameSunbursts": 0,
   "itemType": "Charm",
   "rarity": "Legendary",
   "quality": "Normal",
@@ -255,15 +271,17 @@ read directly from its tooltip; its 2-/4-piece bonus paragraphs go in
 "specialEffects", not "affixes".
 
 BEFORE ANSWERING, verify:
-1. Sunburst count after the item name == count of "greaterAffix": true,
-   and every "greaterAffix": true line has "bullet": "orange-sunburst".
+1. Greater Affixes: "nameSunbursts" = N (the sunbursts after the item
+   name). Exactly N affixes have "greaterAffix": true, each with "bullet":
+   "orange-sunburst". Enchant-swirl, blue-square, gold-star and Horadric
+   "Set count to" lines are all "greaterAffix": false.
 2. You read the gap between the special effects and "Requires Level"
    line by line and captured every socket line there — including
    duplicate gem lines — in "sockets", not "affixes".
 3. "quality" is "Ancestral" only because the type line says so, and
    "masterworkingQuality" holds the numeric Quality stat.
 4. "horadric" is true only because the type line literally says
-   "Horadric"; if true, its green-icon line is still in "affixes", not
+   "Horadric"; if true, its gold-star line is still in "affixes", not
    "specialEffects" or dropped; "talismanSet" names the one set from a
    Charm's own tooltip or a Horadric line, else "".
 5. Every value in your output is visible in the screenshot — nothing was

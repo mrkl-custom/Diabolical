@@ -43,11 +43,27 @@ internal static class ExtractionJsonParser
             }
 
             StripImprintedPrefixes(item);
+            ClearHoradricGreaterAffix(item);
             return ItemExtractionResult.Ok(item);
         }
         catch (JsonException ex)
         {
             return ItemExtractionResult.Fail($"{providerName}'s extracted item was not valid JSON: {ex.Message}\nRaw text: {rawText}");
+        }
+    }
+
+    /// <summary>
+    /// A Horadric "+1 Set count to &lt;set&gt;" line can never be a Greater Affix, but weak
+    /// models flag it (gold star bullet, colored text), so clear it here regardless.
+    /// </summary>
+    private static void ClearHoradricGreaterAffix(ParsedItemExtraction item)
+    {
+        foreach (var affix in item.Affixes)
+        {
+            if (affix.Text.Contains("Set count to", StringComparison.OrdinalIgnoreCase))
+            {
+                affix.GreaterAffix = false;
+            }
         }
     }
 
