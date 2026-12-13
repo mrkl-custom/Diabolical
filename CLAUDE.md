@@ -30,7 +30,8 @@ over robustness, scalability, or high-availability concerns.
    as context. This is the actual point of the app, so it should be a
    one-click/one-command action, not buried in a menu. The export carries
    the character's Gear Targets alongside the equipment (a top-level
-   `targets` object), the same JSON `get_equipment` returns over MCP.
+   `targets` object, ranked by upgrade priority), the same JSON
+   `get_equipment` returns over MCP.
 7. **Quick Copy (alternate flow)** — A second global hotkey drag-selects
    a tooltip the same way as the main capture flow, sends it to the same
    configured vision provider, and copies the raw extracted item JSON
@@ -76,8 +77,8 @@ for comparison), so they never drive a design or prompt decision.
   `/mcp` → `http://127.0.0.1:47474/mcp`. No bind-address setting, no
   auth. Host-header filtering (loopback names only) blocks DNS-rebinding
   requests from a browser.
-- **Six tools** (`Services/Mcp/DiabolicalMcpTools.cs`). Three read the
-  scanned gear, three read/write Gear Targets:
+- **Seven tools** (`Services/Mcp/DiabolicalMcpTools.cs`). Three read the
+  scanned gear, four read/write Gear Targets:
   - `list_characters` — `[{ character, class, lastUpdated }]` for every
     saved character (an unreadable file is listed with an `error` field
     rather than failing the whole call).
@@ -92,11 +93,17 @@ for comparison), so they never drive a design or prompt decision.
     (`ItemDatabaseService.SerializeItems` → same node builder as
     `SerializeItem`). Always an array, even for single-item slots.
     Unchanged by Gear Targets.
-  - `get_targets(character)` — the character's whole targets file. When
-    it has no targets at all, the answer also carries a short `example`
-    target so the assistant's first write comes out in the right shape.
+  - `get_targets(character)` — the character's whole targets file,
+    categories ordered by upgrade priority (the category holding rank 1
+    first; see Gear Targets → `priority`). When it has no targets at all,
+    the answer also carries a short `example` target so the assistant's
+    first write comes out in the right shape.
   - `set_slot_target(character, slot, target, index?)` — create or
-    replace one target. Writes only to the targets store.
+    replace one target, optionally at a given `priority` rank. Writes
+    only to the targets store.
+  - `set_target_priority(character, slot, priority, index?,
+    priorityReason?)` — move one target to another rank without
+    resending the whole target.
   - `clear_slot_target(character, slot, index?)` — remove one target, or
     every target in the category when `index` is omitted.
 - **Writes never touch scanned gear.** The only writable data over MCP is
@@ -106,7 +113,10 @@ for comparison), so they never drive a design or prompt decision.
   not reviewed.
 - **Server instructions:** the server sends MCP `instructions` on
   connect, a short usage note telling any client what targets are for and
-  when to read/update them (text in the MCP-2 handoff). Tool and
+  when to read/update them (text in the MCP-2 handoff), plus how to
+  rank them: priority 1 is the user's next upgrade, and when a new goal
+  is added or one is met, place it in the ranking rather than leaving it
+  at the end by default (MCP-3 handoff). Tool and
   parameter descriptions document every target field. Together with the
   `example` from `get_targets`, that is the whole "how to write a good
   target" guidance; nothing is enforced beyond the fixed frame below.
@@ -300,6 +310,8 @@ gear never touches targets, and vice versa.
         "power": "",
         "source": "Mythic drop, or the Horadric Cube",
         "notes": "Own one already with a GA on Vulnerable. Chase GAs on the other three.",
+        "priority": 1,
+        "priorityReason": "Biggest damage gain left; the rest of the gear is close to done",
         "updatedAt": "2026-12-13T00:00:00Z"
       }
     ]
@@ -337,6 +349,16 @@ writes, never validated against game data):
 - **`masterwork`**, **`power`** (aspect name for a Legendary; `""` for a
   Unique/Mythic, whose power is built in), **`source`** (where it most
   likely comes from), **`notes`** — free text, `""` when unused.
+- **`priority`** — the target's upgrade rank across the whole
+  character (all categories together), `1` = chase this next. The app
+  keeps ranks unique and contiguous (`1..n`, n = the character's target
+  count): writing a target at rank N moves the targets at N and below
+  down one; clearing one closes the gap; a rank past the end lands last.
+  A replaced target keeps its rank unless a new one is given; a new
+  target without one goes last. Targets files from before this field
+  load as unranked and get ranks after the ranked ones, in file order.
+- **`priorityReason`** — free text, why it ranks there ("biggest DPS
+  gain", "cheap: one Cube craft"); `""` when unused.
 - **`updatedAt`** (per target) and **`lastUpdated`** (file) are set by
   the app on write; the assistant never supplies them.
 - No `sockets` field: a wanted gem/runeword goes in `notes` (see Open
@@ -1044,7 +1066,32 @@ instance will fail.
     error paths, and the rendered dialog. Not yet verified: the elevated
     app itself with Claude Code or Claude Desktop connected.
 
+- **Upgrade priority on Gear Targets** (J, 2026-12-13; handoff MCP-3).
+  J: "we need an upgrade priority both on the plan and in the UI".
+  - **Rank, not High/Medium/Low:** each target gets `priority` (1 = chase
+    next) plus optional `priorityReason`. A rank answers "what's my next
+    upgrade?" directly. Ranks span the whole character, not one slot.
+  - **The app keeps the ranking consistent** (unique, contiguous, shift
+    on insert, close gaps on clear) instead of trusting the assistant to
+    rewrite every target when one moves. Design-chat call: the server
+    instructions alone would leave duplicate or gapped ranks.
+  - **`set_target_priority`** added so re-ranking doesn't need the whole
+    target resent; `priority` is the one field a `set_slot_target`
+    replace keeps when omitted (an exception to "replacing is complete").
+  - **`get_targets`/`get_equipment`/Export order categories by best
+    rank.** Within a category, targets stay positional so `index` keeps
+    meaning the same thing for the write tools. No separate ranked list.
+  - **UI (J):** no separate upgrade-plan view. The main window's gear
+    list gets a sortable **Priority** column (the best rank among that
+    row's category's targets; blank when none) and the item details
+    Target panel shows each target's rank and reason. The gear list
+    picks up MCP target writes without a restart.
+
 ## Open Decisions (not yet finalized)
+- **Targets for a slot with no scanned item** (MCP-3). The gear list
+  has rows only for scanned items, so a ranked target for, say, an empty
+  seal slot has no row to sort. `get_targets` still shows it to the
+  assistant. Add placeholder rows only if this turns out to matter.
 - **`sockets` wish field on Gear Targets?** (MCP-2) Currently a wanted
   gem/runeword goes in `notes`; add a field only if socket goals turn out
   to matter.
