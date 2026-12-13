@@ -41,8 +41,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _providerStatusTimer;
     private readonly ObservableCollection<StatusEntry> _statusMessages = new();
 
-    // Bound once and refilled, so a refresh keeps the sort the user picked.
+    // Bound once and refilled, so a refresh keeps the sort, grouping and collapsed groups.
     private readonly ObservableCollection<EquipmentRow> _equipmentRows = new();
+    private readonly IReadOnlyList<GearGrouping> _groupings = GearListLayout.CreateGroupings();
 
     // What the gear list is showing, which isn't always the name typed in the character box.
     private string _shownName = "";
@@ -61,6 +62,8 @@ public partial class MainWindow : Window
 
         StatusList.ItemsSource = _statusMessages;
         EquipmentDataGrid.ItemsSource = _equipmentRows;
+        GroupByComboBox.ItemsSource = _groupings;
+        GroupByComboBox.SelectedItem = _groupings.Single(grouping => grouping.Label == GearListLayout.DefaultGrouping);
         _databaseService.Warning += message => AppendStatus(message, isError: true);
         RefreshCharacterList();
 
@@ -356,6 +359,9 @@ public partial class MainWindow : Window
             _equipmentRows.Add(row);
         }
 
+        // Rows added one by one don't reliably land in the right group order and tie order.
+        EquipmentDataGrid.Items.Refresh();
+
         if (error is not null)
         {
             AppendStatus(error, isError: true);
@@ -371,16 +377,24 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Sorts the Priority column with blank rows last in both directions; other columns sort as usual.</summary>
+    private void GroupByComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var groups = EquipmentDataGrid.Items.GroupDescriptions;
+        groups.Clear();
+        if (GroupByComboBox.SelectedItem is GearGrouping { Label: not "None" } grouping)
+        {
+            groups.Add(grouping);
+        }
+    }
+
+    /// <summary>
+    /// Sorts by a column, within each group if the list is grouped. Priority keeps blank rows last
+    /// in both directions, and Slot sorts in game order, which is also the way back to the default.
+    /// </summary>
     private void EquipmentDataGrid_Sorting(object sender, DataGridSortingEventArgs e)
     {
-        if (e.Column != PriorityColumn)
-        {
-            return;
-        }
-
         e.Handled = true;
-        var direction = PriorityColumn.SortDirection == ListSortDirection.Ascending
+        var direction = e.Column.SortDirection == ListSortDirection.Ascending
             ? ListSortDirection.Descending
             : ListSortDirection.Ascending;
         foreach (var column in EquipmentDataGrid.Columns)
@@ -390,12 +404,15 @@ public partial class MainWindow : Window
 
         var sorts = EquipmentDataGrid.Items.SortDescriptions;
         sorts.Clear();
-        sorts.Add(new SortDescription(nameof(EquipmentRow.HasNoPriority), ListSortDirection.Ascending));
-        sorts.Add(new SortDescription(nameof(EquipmentRow.Priority), direction));
-        sorts.Add(new SortDescription(nameof(EquipmentRow.Slot), ListSortDirection.Ascending));
+        if (e.Column == PriorityColumn)
+        {
+            sorts.Add(new SortDescription(nameof(EquipmentRow.HasNoPriority), ListSortDirection.Ascending));
+        }
+
+        sorts.Add(new SortDescription(e.Column.SortMemberPath, direction));
         // WPF's sort isn't stable: without a last key, equal rows would swap places on every refresh.
-        sorts.Add(new SortDescription(nameof(EquipmentRow.Name), ListSortDirection.Ascending));
-        PriorityColumn.SortDirection = direction;
+        sorts.Add(new SortDescription(nameof(EquipmentRow.Position), ListSortDirection.Ascending));
+        e.Column.SortDirection = direction;
     }
 
     private void ViewEquipmentButton_Click(object sender, RoutedEventArgs e)

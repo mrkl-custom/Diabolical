@@ -212,6 +212,10 @@ nothing saved.
 ### Managing equipment
 
 The equipment grid shows everything captured for the current character.
+**Group by** sorts it into collapsible groups (slot category, rarity, quality
+or whether the slot has an upgrade target), and clicking a column header sorts
+the rows within each group. For "what's my next upgrade?", pick **None** or
+**Target** and sort by **Priority**.
 The status line below it shows the newest event; **Show log** opens the full
 log. **View** opens a read-only detail popup; **Remove** deletes an item from the
 character file (with confirmation, unless YOLO Mode is on). The **Vision

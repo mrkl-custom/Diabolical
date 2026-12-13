@@ -82,7 +82,8 @@ for comparison), so they never drive a design or prompt decision.
     groups keep that fixed order whatever the sort.
   - **Sort**: column headers sort rows within each group, with an arrow
     on the sorted header. Default order is game order (helm, chest,
-    gloves, pants, boots, weapon, amulet, ring, seal, charm).
+    gloves, pants, boots, weapon, amulet, ring, seal, charm). The Slot
+    header sorts in game order too, so clicking it returns to the default.
   - Group by, sort and collapsed groups last for the session only.
   - The Export buttons stay visible however long the Vision Provider
     status text gets.
@@ -409,6 +410,7 @@ Diabolical/
 │       │   ├── MainWindow.xaml
 │       │   ├── MainWindow.xaml.cs
 │       │   ├── EquipmentRow.cs            # gear list row incl. best target rank (unit tested)
+│       │   ├── GearListLayout.cs          # game order + Group by options (unit tested)
 │       │   ├── ReviewEditDialog.xaml      # confirm/edit parsed item before save
 │       │   ├── ReviewEditDialog.xaml.cs
 │       │   ├── ItemDetailsDialog.xaml
@@ -1148,6 +1150,22 @@ instance will fail.
   only (~17 rows), session-only state, WPF's built-in collection-view
   grouping. Same pass: sort arrows on headers, and Export buttons no
   longer get pushed out by a long Vision Provider status message.
+  As built:
+  - `Views/GearListLayout.cs` holds game order, the slot categories and
+    every Group by option. An option is a WPF `GroupDescription`; its
+    `GearGroup` objects are reused across refills and carry the collapsed
+    state, remembered separately per option.
+  - The Slot column sorts in game order, not alphabetically (J can
+    overturn): otherwise there'd be no way back to the default order.
+  - Ties in any sort fall back to the default order.
+  - An "Other" group comes last for values outside the known ones (a
+    hand-typed slot, rarity `Unknown`); normally never shown.
+  - A grouped DataGrid needs `GroupStyle.Panel` =
+    `DataGridRowsPresenter`, or all columns collapse to slivers.
+  - Export keeps its width; the provider status wraps to two lines, then
+    trims, with the full text in a tooltip.
+  - Verified with the harness running the real `MainWindow` on a copy of
+    real data.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list

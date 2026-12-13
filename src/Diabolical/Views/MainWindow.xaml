@@ -21,23 +21,27 @@
             </StackPanel>
         </GroupBox>
 
+        <!-- Export takes the width it needs; the provider status gets the rest and trims. -->
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <GroupBox Header="Vision Provider" DockPanel.Dock="Right" Margin="12,0,0,0">
-                <StackPanel Orientation="Horizontal" Margin="8">
-                    <ComboBox x:Name="VisionProviderComboBox" Width="90" Margin="0,0,12,0" VerticalAlignment="Center"
-                              IsEnabled="False" SelectionChanged="VisionProviderComboBox_SelectionChanged"/>
-                    <Ellipse x:Name="ProviderStatusDot" Width="12" Height="12" Fill="Gray" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ProviderStatusText" Text="Checking..." VerticalAlignment="Center"/>
-                    <Button x:Name="RecheckProviderButton" Content="Recheck" Margin="8,0,0,0" Click="RecheckProviderButton_Click"/>
-                </StackPanel>
-            </GroupBox>
-            <GroupBox Header="Export">
+            <GroupBox Header="Export" DockPanel.Dock="Left">
                 <StackPanel Orientation="Horizontal" Margin="8">
                     <Button x:Name="CopyJsonButton" Content="Copy JSON to Clipboard" Width="180" Margin="0,0,8,0"
                             Click="CopyJsonButton_Click"/>
                     <Button x:Name="ExportFileButton" Content="Export to File..." Width="150"
                             Click="ExportFileButton_Click"/>
                 </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Vision Provider" Margin="12,0,0,0">
+                <DockPanel Margin="8">
+                    <ComboBox x:Name="VisionProviderComboBox" Width="90" Margin="0,0,12,0" VerticalAlignment="Center"
+                              IsEnabled="False" SelectionChanged="VisionProviderComboBox_SelectionChanged"/>
+                    <Ellipse x:Name="ProviderStatusDot" Width="12" Height="12" Fill="Gray" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button x:Name="RecheckProviderButton" DockPanel.Dock="Right" Content="Recheck" Margin="8,0,0,0"
+                            VerticalAlignment="Center" Click="RecheckProviderButton_Click"/>
+                    <TextBlock x:Name="ProviderStatusText" Text="Checking..." VerticalAlignment="Center"
+                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
             </GroupBox>
         </DockPanel>
 
@@ -48,12 +52,55 @@
             </Grid.RowDefinitions>
 
             <GroupBox Grid.Row="0" Header="Equipment" Margin="0,0,0,12">
+                <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,4,8,2">
+                    <TextBlock Text="Group by:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="GroupByComboBox" Width="130" SelectionChanged="GroupByComboBox_SelectionChanged"/>
+                </StackPanel>
                 <DataGrid x:Name="EquipmentDataGrid" Margin="4" AutoGenerateColumns="False"
                           CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True"
                           HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                           Sorting="EquipmentDataGrid_Sorting">
+                    <!-- Name is the GearGroup, which remembers whether it's collapsed. -->
+                    <DataGrid.GroupStyle>
+                        <GroupStyle>
+                            <!-- DataGrid measures its width through this panel. With the default one the
+                                 columns shrink to slivers as soon as the list is grouped. -->
+                            <GroupStyle.Panel>
+                                <ItemsPanelTemplate>
+                                    <DataGridRowsPresenter/>
+                                </ItemsPanelTemplate>
+                            </GroupStyle.Panel>
+                            <GroupStyle.ContainerStyle>
+                                <Style TargetType="GroupItem">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="GroupItem">
+                                                <StackPanel>
+                                                    <ToggleButton x:Name="Header" Style="{StaticResource GroupHeaderToggleStyle}"
+                                                                  IsChecked="{Binding Name.IsExpanded, Mode=TwoWay}">
+                                                        <TextBlock FontWeight="Bold">
+                                                            <Run Text="{Binding Name.Name, Mode=OneWay}"/>
+                                                            <Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=({0})}"
+                                                                 Foreground="{StaticResource MutedTextBrush}"/>
+                                                        </TextBlock>
+                                                    </ToggleButton>
+                                                    <ItemsPresenter x:Name="Rows"/>
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger SourceName="Header" Property="IsChecked" Value="False">
+                                                        <Setter TargetName="Rows" Property="Visibility" Value="Collapsed"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.ContainerStyle>
+                        </GroupStyle>
+                    </DataGrid.GroupStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Slot" Width="100" Binding="{Binding Slot}"/>
+                        <DataGridTextColumn Header="Slot" Width="100" Binding="{Binding Slot}" SortMemberPath="SlotOrder"/>
                         <!-- Best upgrade rank among the category's Gear Targets; blank when it has none. -->
                         <DataGridTextColumn x:Name="PriorityColumn" Header="Priority" Width="70" Binding="{Binding Priority}">
                             <DataGridTextColumn.CellStyle>
@@ -82,6 +129,7 @@
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+                </DockPanel>
             </GroupBox>
 
             <GroupBox Grid.Row="1" Header="Status">
