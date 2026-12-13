@@ -112,6 +112,9 @@ for comparison), so they never drive a design or prompt decision.
     resending the whole target.
   - `clear_slot_target(character, slot, index?)` — remove one target, or
     every target in the category when `index` is omitted.
+  - The three write tools answer with the category's targets plus a
+    compact `ranking` (`[{ priority, slot, index, item }]`) of the whole
+    character, since one write can shift ranks in other categories.
 - **Writes never touch scanned gear.** The only writable data over MCP is
   `data/targets/`. Scanned items still change only through capture →
   review → save, so the "LLM output isn't blindly trusted" step can't be
@@ -391,6 +394,7 @@ Diabolical/
 │       ├── Views/
 │       │   ├── MainWindow.xaml
 │       │   ├── MainWindow.xaml.cs
+│       │   ├── EquipmentRow.cs            # gear list row incl. best target rank (unit tested)
 │       │   ├── ReviewEditDialog.xaml      # confirm/edit parsed item before save
 │       │   ├── ReviewEditDialog.xaml.cs
 │       │   ├── ItemDetailsDialog.xaml
@@ -1096,6 +1100,29 @@ instance will fail.
     the gear list ran out of room next to a status log that took half the
     window. The log now collapses to its newest line by default; see UX
     Feedback.
+
+- **Upgrade priority implemented** (MCP-3, 2026-12-13). What the spec
+  left open, as built:
+  - `GearTargetService` normalizes ranks on every read (in memory) and
+    write, so unranked, duplicate or gapped ranks in a file (old or
+    hand-edited) always come out as `1..n`.
+  - A `set_slot_target` replace keeps the old rank when `priority` is
+    omitted but NOT the old `priorityReason`; that empties like any other
+    field. `set_target_priority` keeps the reason when omitted.
+  - `set_target_priority` without `index` also works in a multi-item
+    category that holds just one target; otherwise it asks for one.
+  - Live refresh: `GearTargetService.Changed` (character name) → a
+    `targetsChanged` callback on `McpServerHost` → dispatcher. The gear
+    list's rows live in one collection that is refilled, so a refresh
+    keeps the chosen sort.
+  - Priority sort keeps blank rows last in both directions. The column
+    has a tooltip with the target and its reason.
+  - The Target panel lists a category's targets by rank, not by `index`.
+  - Log lines for failures tint the collapsed line. The log is ~8 lines
+    tall when expanded.
+  - Verified with a harness running the real `MainWindow` and MCP server
+    on a copy of real data (including a targets file from before ranks).
+    Not yet verified: the elevated app with Claude connected.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list

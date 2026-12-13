@@ -3,18 +3,18 @@ using Diabolical.Models;
 
 namespace Diabolical.Services;
 
-/// <summary>Plain-text rendering of a category's targets for the item details Target panel.</summary>
+/// <summary>Plain-text rendering of targets for the item details Target panel and the gear list.</summary>
 public static class GearTargetFormatter
 {
     public const string NoTarget = "No target set";
 
-    public static string Format(IReadOnlyList<GearTarget> targets) =>
-        targets.Count == 0
-            ? NoTarget
-            : string.Join(Environment.NewLine + Environment.NewLine,
-                targets.Select((target, i) => (targets.Count > 1 ? $"{i + 1}. " : "") + FormatOne(target)));
+    /// <summary>One line naming the item, plus the reason for its rank when there is one.</summary>
+    public static string FormatSummary(GearTarget target) =>
+        $"#{target.Priority} {FormatBase(target.Base)}" +
+        (string.IsNullOrWhiteSpace(target.PriorityReason) ? "" : Environment.NewLine + target.PriorityReason);
 
-    private static string FormatOne(GearTarget target)
+    /// <summary>The whole target except its rank and reason, which the panel shows separately.</summary>
+    public static string Format(GearTarget target)
     {
         var lines = new List<string> { FormatBase(target.Base) };
         lines.AddRange(target.Affixes.Select(a => (a.GreaterAffix ? "  GA  " : "  -  ") + a.Text));

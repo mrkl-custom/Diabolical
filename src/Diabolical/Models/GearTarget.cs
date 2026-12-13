@@ -13,9 +13,16 @@ public class CharacterTargets
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? LastUpdated { get; set; }
 
-    /// <summary>Keyed by the same categories as CharacterEquipment.Equipment.</summary>
+    /// <summary>
+    /// Keyed by the same categories as CharacterEquipment.Equipment. GearTargetService keeps the
+    /// categories in order of their best rank; inside one, targets stay positional.
+    /// </summary>
     [JsonPropertyName("targets")]
     public Dictionary<string, List<GearTarget>> Targets { get; set; } = new();
+
+    /// <summary>The category's highest-ranked target (lowest number), or null when it has none.</summary>
+    public GearTarget? BestIn(string category) =>
+        Targets.GetValueOrDefault(category.ToLowerInvariant())?.MinBy(target => target.Priority);
 }
 
 /// <summary>
@@ -44,6 +51,17 @@ public class GearTarget
 
     [JsonPropertyName("notes")]
     public string Notes { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Upgrade rank across all of the character's targets, 1 = chase next. GearTargetService keeps
+    /// ranks unique and contiguous. 0 = not ranked (a file from before ranks existed, or a
+    /// new target whose rank is still to be decided) and never leaves the service.
+    /// </summary>
+    [JsonPropertyName("priority")]
+    public int Priority { get; set; }
+
+    [JsonPropertyName("priorityReason")]
+    public string PriorityReason { get; set; } = string.Empty;
 
     /// <summary>Set by GearTargetService on write, never by the caller.</summary>
     [JsonPropertyName("updatedAt")]

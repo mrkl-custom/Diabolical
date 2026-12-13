@@ -46,6 +46,17 @@ public sealed class GearTargetInput
         "wanted gems or runewords (there is no sockets field), and for ring, weapon and charm which piece this is about.")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("priority")]
+    [Description(
+        "Upgrade rank across all of the character's targets, a whole number from 1; 1 = the user's next upgrade. " +
+        "The targets at that rank and below move down one, and a number past the end means last. " +
+        "Left out: a replaced target keeps its rank, a new one goes last.")]
+    public int? Priority { get; set; }
+
+    [JsonPropertyName("priorityReason")]
+    [Description("Why it ranks there, short free text, e.g. \"biggest damage gain\" or \"cheap: one Cube craft\".")]
+    public string? PriorityReason { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Unknown { get; set; }
 
@@ -53,11 +64,16 @@ public sealed class GearTargetInput
     {
         // A target read back, edited and resent still has updatedAt; the app overwrites it anyway.
         RejectUnknown(Unknown?.Keys.Where(key => key != "updatedAt"), "target",
-            "base, affixes, tempers, masterwork, power, source, notes");
+            "base, affixes, tempers, masterwork, power, source, notes, priority, priorityReason");
 
         if (Base is null)
         {
             throw new GearTargetException("target.base is required, with at least a rarity.");
+        }
+
+        if (Priority < 1)
+        {
+            throw new GearTargetException(GearTargetService.PriorityRule(Priority));
         }
 
         RejectUnknown(Base.Unknown?.Keys, "target.base", "rarity, uniqueName, itemType, ancestral");
@@ -87,6 +103,8 @@ public sealed class GearTargetInput
             Power = Power ?? "",
             Source = Source ?? "",
             Notes = Notes ?? "",
+            Priority = Priority ?? 0,
+            PriorityReason = PriorityReason ?? "",
         };
     }
 

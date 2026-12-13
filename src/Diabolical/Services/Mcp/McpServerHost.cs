@@ -12,7 +12,8 @@ namespace Diabolical.Services.Mcp;
 /// <summary>
 /// Hosts the MCP server (Streamable HTTP, stateless) on a background Kestrel
 /// instance at http://127.0.0.1:{port}/mcp. Never touches WPF: everything it reports goes
-/// through the <c>status</c> callback, which the caller marshals to the UI thread.
+/// through the callbacks, which the caller marshals to the UI thread: <c>status</c> for the
+/// log, <c>error</c> for a failed start, <c>targetsChanged</c> (character name) after a target write.
 /// </summary>
 public sealed class McpServerHost : IAsyncDisposable
 {
@@ -22,14 +23,20 @@ public sealed class McpServerHost : IAsyncDisposable
     private readonly string _dataDirectory;
     private readonly string _targetsDirectory;
     private readonly Action<string> _status;
+    private readonly Action<string> _error;
+    private readonly Action<string> _targetsChanged;
     private WebApplication? _app;
 
-    public McpServerHost(McpSettings settings, string dataDirectory, string targetsDirectory, Action<string> status)
+    public McpServerHost(
+        McpSettings settings, string dataDirectory, string targetsDirectory,
+        Action<string> status, Action<string> error, Action<string> targetsChanged)
     {
         _port = settings.Port;
         _dataDirectory = dataDirectory;
         _targetsDirectory = targetsDirectory;
         _status = status;
+        _error = error;
+        _targetsChanged = targetsChanged;
     }
 
     public string Url => $"http://127.0.0.1:{_port}{EndpointPath}";
@@ -56,7 +63,9 @@ public sealed class McpServerHost : IAsyncDisposable
 
             var database = new ItemDatabaseService(_dataDirectory);
             builder.Services.AddSingleton(database);
-            builder.Services.AddSingleton(new GearTargetService(_targetsDirectory, database));
+            var targets = new GearTargetService(_targetsDirectory, database);
+            targets.Changed += _targetsChanged;
+            builder.Services.AddSingleton(targets);
             builder.Services.AddSingleton(new McpActivityLog(_status));
             builder.Services
                 .AddMcpServer(options =>
@@ -73,10 +82,7 @@ public sealed class McpServerHost : IAsyncDisposable
                     }
                     catch (Exception ex) when (ex is JsonException or ArgumentException)
                     {
-                        // Arguments of the wrong type fail before the tool runs, and the SDK would
-                        // only say "an error occurred". Name the problem so the caller can fix it.
-                        var reason = (ex as JsonException ?? ex.InnerException as JsonException ?? ex).Message;
-                        throw new McpException($"Arguments don't match the tool's input schema. {reason}");
+                        throw new McpException(DiabolicalMcpTools.DescribeArgumentError(ex));
                     }
                 }))
                 .WithTools<DiabolicalMcpTools>();
@@ -91,7 +97,7 @@ public sealed class McpServerHost : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _status($"MCP server failed to start on port {_port}: {ex.Message} The rest of the app works as usual.");
+            _error($"MCP server failed to start on port {_port}: {ex.Message} The rest of the app works as usual.");
         }
     }
 

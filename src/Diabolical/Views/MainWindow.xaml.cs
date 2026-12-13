@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Media;
 using System.Windows;
@@ -13,10 +14,14 @@ using Microsoft.Win32;
 namespace Diabolical.Views;
 
 /// <summary>
-/// Flattened, display-only view of an equipped item for the equipment DataGrid —
-/// not part of the persisted schema.
+/// One status log line. A class, not a string, so two identical messages are still separate
+/// entries and scrolling to the newest one works.
 /// </summary>
-public sealed record EquipmentRow(string Slot, string Name, ItemRarity Rarity, ItemQuality Quality, int ItemPower, EquipmentItem Item);
+public sealed class StatusEntry(string text)
+{
+    public string Text { get; } = text;
+    public bool IsError { get; set; }
+}
 
 public partial class MainWindow : Window
 {
@@ -34,7 +39,15 @@ public partial class MainWindow : Window
     private readonly ItemDatabaseService _databaseService = new();
     private readonly GearTargetService _targetService;
     private readonly DispatcherTimer _providerStatusTimer;
-    private readonly ObservableCollection<string> _statusMessages = new();
+    private readonly ObservableCollection<StatusEntry> _statusMessages = new();
+
+    // Bound once and refilled, so a refresh keeps the sort the user picked.
+    private readonly ObservableCollection<EquipmentRow> _equipmentRows = new();
+
+    // What the gear list is showing, which isn't always the name typed in the character box.
+    private string _shownName = "";
+    private CharacterEquipment? _shownCharacter;
+    private int _targetsLoadVersion;
     private readonly ProviderStatusPresenter _statusPresenter;
     private bool _yoloMode;
     private McpServerHost? _mcpServer;
@@ -47,7 +60,8 @@ public partial class MainWindow : Window
         _targetService = new GearTargetService(GearTargetService.DefaultDirectory, _databaseService);
 
         StatusList.ItemsSource = _statusMessages;
-        _databaseService.Warning += AppendStatus;
+        EquipmentDataGrid.ItemsSource = _equipmentRows;
+        _databaseService.Warning += message => AppendStatus(message, isError: true);
         RefreshCharacterList();
 
         var visionProviderName = "";
@@ -65,7 +79,7 @@ public partial class MainWindow : Window
             _captureService.ActivityChanged += SetActivity;
             _visionService = VisionServiceFactory.Create(settings);
             _quickCopyService = new QuickCopyService(_hotkeyManager, settings.QuickCopyHotkey, _visionService);
-            _quickCopyService.StatusChanged += AppendStatus;
+            _quickCopyService.StatusChanged += message => AppendStatus(message);
             _quickCopyService.ActivityChanged += SetActivity;
             _quickCopyService.ItemCopied += PlaySuccessSound;
             AppendStatus(
@@ -79,16 +93,18 @@ public partial class MainWindow : Window
 
             if (settings.Mcp.Enabled)
             {
-                // Status callbacks arrive on Kestrel threads; hop to the UI thread.
+                // Callbacks arrive on Kestrel threads; hop to the UI thread.
                 _mcpServer = new McpServerHost(settings.Mcp, ItemDatabaseService.DefaultDataDirectory, GearTargetService.DefaultDirectory,
-                    message => Dispatcher.BeginInvoke(() => AppendStatus(message)));
+                    status: message => Dispatcher.BeginInvoke(() => AppendStatus(message)),
+                    error: message => Dispatcher.BeginInvoke(() => AppendStatus(message, isError: true)),
+                    targetsChanged: name => Dispatcher.BeginInvoke(() => OnTargetsChanged(name)));
                 var server = _mcpServer;
                 _ = Task.Run(server.StartAsync);
             }
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
         {
-            AppendStatus($"Capture unavailable: {ex.Message}");
+            AppendStatus($"Capture unavailable: {ex.Message}", isError: true);
         }
 
         _statusPresenter = new ProviderStatusPresenter(_visionService, visionProviderName);
@@ -137,7 +153,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AppendStatus($"Failed to switch vision provider: {ex.Message}");
+            AppendStatus($"Failed to switch vision provider: {ex.Message}", isError: true);
             return;
         }
 
@@ -164,6 +180,13 @@ public partial class MainWindow : Window
             OverlayCaptureSession.EndCapture();
         }
 
+        // Every flow logs why it failed right before reporting Error, so that line is the newest.
+        if (state is ActivityState.Error && _statusMessages.Count > 0)
+        {
+            _statusMessages[^1].IsError = true;
+            UpdateLatestStatus();
+        }
+
         _statusPresenter.SetActivity(state);
     }
 
@@ -181,11 +204,41 @@ public partial class MainWindow : Window
         SetActivity(ActivityState.Error);
     }
 
-    /// <summary>Appends a message to the status list and scrolls it into view.</summary>
-    private void AppendStatus(string message)
+    /// <summary>Appends a message to the status log, collapsed or not.</summary>
+    private void AppendStatus(string message, bool isError = false)
     {
-        _statusMessages.Add(message);
-        StatusList.ScrollIntoView(message);
+        var entry = new StatusEntry(message) { IsError = isError };
+        _statusMessages.Add(entry);
+        StatusList.ScrollIntoView(entry);
+        UpdateLatestStatus();
+    }
+
+    /// <summary>The one-line view of the log: newest event, tinted when it was a failure.</summary>
+    private void UpdateLatestStatus()
+    {
+        var expanded = StatusList.Visibility == Visibility.Visible;
+        ToggleLogButton.Content = expanded ? "Hide log" : $"Show log ({_statusMessages.Count})";
+        if (_statusMessages.Count == 0)
+        {
+            return;
+        }
+
+        var latest = _statusMessages[^1];
+        LatestStatusText.Text = latest.Text.ReplaceLineEndings(" ");
+        LatestStatusText.ToolTip = latest.Text;
+        LatestStatusText.Foreground = latest.IsError ? Brushes.Salmon : (Brush)FindResource("TextBrush");
+    }
+
+    private void ToggleLogButton_Click(object sender, RoutedEventArgs e)
+    {
+        var expand = StatusList.Visibility != Visibility.Visible;
+        StatusList.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        UpdateLatestStatus();
+        if (expand && _statusMessages.Count > 0)
+        {
+            StatusList.UpdateLayout();
+            StatusList.ScrollIntoView(_statusMessages[^1]);
+        }
     }
 
     private void RefreshCharacterList()
@@ -257,18 +310,92 @@ public partial class MainWindow : Window
         var character = await _databaseService.UpsertItemAsync(characterName, slot, item, characterClass);
 
         RefreshCharacterList();
-        BindEquipmentList(character);
+        await ShowCharacterAsync(characterName, character);
         AppendStatus($"Saved '{item.Name}' to {characterName}'s {slot} slot.");
         SetActivity(ActivityState.Idle);
         PlaySuccessSound();
     }
 
-    private void BindEquipmentList(CharacterEquipment character)
+    private Task ShowCharacterAsync(string name, CharacterEquipment character)
     {
-        EquipmentDataGrid.ItemsSource = character.Equipment
-            .SelectMany(kvp => kvp.Value.Select(item => new EquipmentRow(kvp.Key, item.Name, item.Rarity, item.Quality, item.ItemPower, item)))
-            .OrderBy(row => row.Slot, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        _shownName = name;
+        _shownCharacter = character;
+        return RefreshEquipmentListAsync();
+    }
+
+    /// <summary>Fills the gear list from the shown character plus its targets, read fresh from disk.</summary>
+    private async Task RefreshEquipmentListAsync()
+    {
+        if (_shownCharacter is not { } character)
+        {
+            return;
+        }
+
+        var version = ++_targetsLoadVersion;
+        CharacterTargets targets;
+        string? error = null;
+        try
+        {
+            targets = await _targetService.LoadAsync(_shownName);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            targets = new CharacterTargets();
+            error = $"'{_shownName}'s targets file can't be read, so priorities are blank. {ex.Message}";
+        }
+
+        // A newer refresh (another character, another MCP write) started meanwhile and will fill the list.
+        if (version != _targetsLoadVersion)
+        {
+            return;
+        }
+
+        _equipmentRows.Clear();
+        foreach (var row in EquipmentRow.Build(character, targets))
+        {
+            _equipmentRows.Add(row);
+        }
+
+        if (error is not null)
+        {
+            AppendStatus(error, isError: true);
+        }
+    }
+
+    /// <summary>An assistant wrote a target over MCP: keep the Priority column current.</summary>
+    private async void OnTargetsChanged(string characterName)
+    {
+        if (string.Equals(characterName, _shownName, StringComparison.OrdinalIgnoreCase))
+        {
+            await RefreshEquipmentListAsync();
+        }
+    }
+
+    /// <summary>Sorts the Priority column with blank rows last in both directions; other columns sort as usual.</summary>
+    private void EquipmentDataGrid_Sorting(object sender, DataGridSortingEventArgs e)
+    {
+        if (e.Column != PriorityColumn)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var direction = PriorityColumn.SortDirection == ListSortDirection.Ascending
+            ? ListSortDirection.Descending
+            : ListSortDirection.Ascending;
+        foreach (var column in EquipmentDataGrid.Columns)
+        {
+            column.SortDirection = null;
+        }
+
+        var sorts = EquipmentDataGrid.Items.SortDescriptions;
+        sorts.Clear();
+        sorts.Add(new SortDescription(nameof(EquipmentRow.HasNoPriority), ListSortDirection.Ascending));
+        sorts.Add(new SortDescription(nameof(EquipmentRow.Priority), direction));
+        sorts.Add(new SortDescription(nameof(EquipmentRow.Slot), ListSortDirection.Ascending));
+        // WPF's sort isn't stable: without a last key, equal rows would swap places on every refresh.
+        sorts.Add(new SortDescription(nameof(EquipmentRow.Name), ListSortDirection.Ascending));
+        PriorityColumn.SortDirection = direction;
     }
 
     private void ViewEquipmentButton_Click(object sender, RoutedEventArgs e)
@@ -278,7 +405,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new ItemDetailsDialog(row.Slot, row.Item, CurrentCharacterName, _targetService) { Owner = this };
+        var dialog = new ItemDetailsDialog(row.Slot, row.Item, _shownName, _targetService) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -311,7 +438,7 @@ public partial class MainWindow : Window
         }
 
         var character = await _databaseService.RemoveItemAsync(characterName, row.Slot, row.Name);
-        BindEquipmentList(character);
+        await ShowCharacterAsync(characterName, character);
         AppendStatus($"Removed '{row.Name}' from {characterName}'s {row.Slot} slot.");
     }
 
@@ -329,7 +456,7 @@ public partial class MainWindow : Window
 
         var character = await _databaseService.LoadAsync(name);
         ClassTextBox.Text = character.Class;
-        BindEquipmentList(character);
+        await ShowCharacterAsync(name, character);
     }
 
     private async void SwitchCharacterButton_Click(object sender, RoutedEventArgs e)
@@ -345,7 +472,7 @@ public partial class MainWindow : Window
         ClassTextBox.Text = character.Class;
         RefreshCharacterList();
         CharacterComboBox.Text = name;
-        BindEquipmentList(character);
+        await ShowCharacterAsync(name, character);
         AppendStatus($"Switched to '{name}'.");
     }
 
@@ -401,7 +528,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
-            AppendStatus($"Export failed: '{name}'s targets file can't be read. Fix or delete it in data/targets. {ex.Message}");
+            AppendStatus($"Export failed: '{name}'s targets file can't be read. Fix or delete it in data/targets. {ex.Message}", isError: true);
             return null;
         }
     }

@@ -12,6 +12,9 @@ public sealed class GearTargetException(string message) : Exception(message);
 /// that already have an equipment file can have targets, and names are resolved against
 /// <see cref="ItemDatabaseService.ListCharacterNames"/>, so no path is ever built from raw input.
 /// Never writes to data/characters/.
+///
+/// Owns the upgrade ranking: whatever comes in, the targets it returns and saves have unique,
+/// contiguous priorities 1..n across the character, and categories ordered by their best rank.
 /// </summary>
 public class GearTargetService(string targetsDirectory, ItemDatabaseService database)
 {
@@ -32,6 +35,9 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
         WriteIndented = true,
         RespectNullableAnnotations = true,
     };
+
+    /// <summary>Raised with the character's name after a write, on the writer's thread.</summary>
+    public event Action<string>? Changed;
 
     /// <summary>data/targets under the repo root (or next to the exe in a standalone copy).</summary>
     public static string DefaultDirectory => Path.Combine(RepoPaths.FindRepoRoot(), "data", "targets");
@@ -60,10 +66,11 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
     }
 
     /// <summary>
-    /// Creates or replaces one target and returns its index and the category's targets. Without
-    /// an index, a single-item category's target is replaced and a multi-item one is appended to.
+    /// Creates or replaces one target and returns its index and all the character's targets.
+    /// Without an index, a single-item category's target is replaced and a multi-item one is
+    /// appended to. Without a priority (0), a replaced target's rank is kept and a new one is last.
     /// </summary>
-    public async Task<(int Index, List<GearTarget> Targets)> SetAsync(
+    public async Task<(int Index, CharacterTargets All)> SetAsync(
         string characterName, string slot, GearTarget target, int? index = null, CancellationToken cancellationToken = default)
     {
         var category = ResolveCategory(slot);
@@ -93,40 +100,66 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
             }
 
             target.UpdatedAt = DateTime.UtcNow;
+            var rank = target.Priority > 0 ? target.Priority : int.MaxValue;
             if (position == targets.Count)
             {
                 targets.Add(target);
             }
             else
             {
+                rank = target.Priority > 0 ? target.Priority : targets[position].Priority;
                 targets[position] = target;
             }
 
-            return (position, targets);
+            MoveToRank(all, target, rank);
+            return position;
         }, cancellationToken);
     }
 
-    /// <summary>Removes one target, or the whole category without an index. Returns what's left in it.</summary>
-    public async Task<List<GearTarget>> ClearAsync(
+    /// <summary>
+    /// Moves one existing target to a rank; the ones at or below it move down. The index may be
+    /// left out when the category has only one target. A null reason keeps the current one.
+    /// </summary>
+    public async Task<(int Index, CharacterTargets All)> SetPriorityAsync(
+        string characterName, string slot, int priority, int? index = null, string? priorityReason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var category = ResolveCategory(slot);
+        CheckIndex(category, ItemDatabaseService.GetCapacity(category), index);
+        if (priority < 1)
+        {
+            throw new GearTargetException(PriorityRule(priority));
+        }
+
+        CheckLength(priorityReason ?? "");
+
+        return await UpdateAsync(characterName, all =>
+        {
+            var targets = RequireTargets(all, category, index);
+            if (index is null && targets.Count > 1)
+            {
+                throw new GearTargetException(
+                    $"'{category}' has {targets.Count} targets. Pass an index (0-{targets.Count - 1}) to say which one to move.");
+            }
+
+            var target = targets[index ?? 0];
+            target.PriorityReason = priorityReason ?? target.PriorityReason;
+            target.UpdatedAt = DateTime.UtcNow;
+            MoveToRank(all, target, priority);
+            return index ?? 0;
+        }, cancellationToken);
+    }
+
+    /// <summary>Removes one target, or the whole category without an index. Returns all that's left.</summary>
+    public async Task<CharacterTargets> ClearAsync(
         string characterName, string slot, int? index = null, CancellationToken cancellationToken = default)
     {
         var category = ResolveCategory(slot);
         CheckIndex(category, ItemDatabaseService.GetCapacity(category), index);
 
-        return await UpdateAsync(characterName, all =>
+        var (_, remaining) = await UpdateAsync(characterName, all =>
         {
-            if (!all.TryGetValue(category, out var targets) || targets.Count == 0)
-            {
-                throw new GearTargetException(
-                    $"'{category}' has no targets to clear. Valid categories: {string.Join(", ", ItemDatabaseService.Categories)}.");
-            }
-
-            if (index >= targets.Count)
-            {
-                throw new GearTargetException(
-                    $"'{category}' has {targets.Count} target(s), so there is none at index {index}.");
-            }
-
+            var targets = RequireTargets(all, category, index);
             if (index is { } position)
             {
                 targets.RemoveAt(position);
@@ -141,8 +174,9 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
                 all.Remove(category);
             }
 
-            return targets;
+            return 0;
         }, cancellationToken);
+        return remaining;
     }
 
     /// <summary>
@@ -156,18 +190,72 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
         return ItemDatabaseService.Serialize(character, targets);
     }
 
+    public static string PriorityRule(object given) =>
+        $"priority {given} is not allowed. It must be a whole number from 1 (the user's next upgrade) up; " +
+        "a number past the end of the ranking puts the target last.";
+
+    /// <summary>The category's targets, with an error when it has none or none at that index.</summary>
+    private static List<GearTarget> RequireTargets(Dictionary<string, List<GearTarget>> all, string category, int? index)
+    {
+        if (!all.TryGetValue(category, out var targets) || targets.Count == 0)
+        {
+            throw new GearTargetException(
+                $"'{category}' has no targets. Valid categories: {string.Join(", ", ItemDatabaseService.Categories)}.");
+        }
+
+        return index >= targets.Count
+            ? throw new GearTargetException(
+                $"'{category}' has {targets.Count} target(s), so there is none at index {index}.")
+            : targets;
+    }
+
+    /// <summary>Puts a target at a rank (past the end = last) and renumbers the others around it.</summary>
+    private static void MoveToRank(Dictionary<string, List<GearTarget>> all, GearTarget target, int rank)
+    {
+        var ranking = all.Values.SelectMany(list => list)
+            .Where(other => !ReferenceEquals(other, target))
+            .OrderBy(other => other.Priority)
+            .ToList();
+        ranking.Insert(Math.Min(rank - 1, ranking.Count), target);
+        Renumber(ranking);
+    }
+
+    /// <summary>
+    /// Makes ranks contiguous and orders the categories by their best one. Unranked targets come
+    /// after the ranked ones, in file order (LINQ's ordering is stable).
+    /// </summary>
+    private static Dictionary<string, List<GearTarget>> Normalize(Dictionary<string, List<GearTarget>> all)
+    {
+        Renumber(all.Values.SelectMany(list => list)
+            .OrderBy(target => target.Priority > 0 ? target.Priority : int.MaxValue));
+        return all
+            .OrderBy(category => category.Value.Count == 0 ? int.MaxValue : category.Value.Min(target => target.Priority))
+            .ToDictionary(category => category.Key, category => category.Value);
+    }
+
+    private static void Renumber(IEnumerable<GearTarget> ranking)
+    {
+        var rank = 0;
+        foreach (var target in ranking.ToList())
+        {
+            target.Priority = ++rank;
+        }
+    }
+
     /// <summary>The whole read-modify-write runs under the gate, so concurrent calls can't lose updates.</summary>
-    private async Task<T> UpdateAsync<T>(
+    private async Task<(T Result, CharacterTargets All)> UpdateAsync<T>(
         string characterName, Func<Dictionary<string, List<GearTarget>>, T> change, CancellationToken cancellationToken)
     {
         var name = database.ResolveCharacterName(characterName)
             ?? throw new GearTargetException($"No saved character named '{characterName}'.");
 
+        (T, CharacterTargets) updated;
         await FileGate.WaitAsync(cancellationToken);
         try
         {
             var file = await ReadAsync(name, cancellationToken);
             var result = change(file.Targets);
+            file.Targets = Normalize(file.Targets);
             file.Character = name;
             file.LastUpdated = DateTime.UtcNow;
 
@@ -180,12 +268,15 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
             }
 
             File.Move(tempPath, path, overwrite: true);
-            return result;
+            updated = (result, file);
         }
         finally
         {
             FileGate.Release();
         }
+
+        Changed?.Invoke(name);
+        return updated;
     }
 
     private async Task<CharacterTargets> ReadAsync(string name, CancellationToken cancellationToken)
@@ -207,6 +298,7 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
             throw new JsonException("A target, affix or temper is null.");
         }
 
+        file.Targets = Normalize(file.Targets);
         return file;
     }
 
@@ -241,8 +333,19 @@ public class GearTargetService(string targetsDirectory, ItemDatabaseService data
             throw new GearTargetException($"Too many entries: affixes and tempers hold at most {MaxListEntries} each.");
         }
 
+        if (target.Priority < 0)
+        {
+            throw new GearTargetException(PriorityRule(target.Priority));
+        }
+
         var texts = target.Affixes.Select(a => a.Text).Concat(target.Tempers).Concat(
-            [target.Base.UniqueName, target.Base.ItemType, target.Masterwork, target.Power, target.Source, target.Notes]);
+            [target.Base.UniqueName, target.Base.ItemType, target.Masterwork, target.Power, target.Source, target.Notes,
+             target.PriorityReason]);
+        CheckLength(texts.ToArray());
+    }
+
+    private static void CheckLength(params string[] texts)
+    {
         if (texts.Any(t => t.Length > MaxTextLength))
         {
             throw new GearTargetException($"Text too long: each field holds at most {MaxTextLength} characters.");

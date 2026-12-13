@@ -190,7 +190,13 @@ The assistant can also save what you're chasing next in each slot, so any
 assistant sees your current gear and the goal side by side. Ask e.g. "Plan my
 next amulet upgrade and save it as a target." Tools: `get_targets(character)`,
 `set_slot_target(character, slot, target, index?)`,
+`set_target_priority(character, slot, priority, index?, priorityReason?)`,
 `clear_slot_target(character, slot, index?)`.
+
+Targets are ranked across the whole character: priority 1 is your next
+upgrade. Ask e.g. "Rank my targets by damage gain" or "What should I upgrade
+next?" The equipment list shows the best rank for each slot in its
+**Priority** column; click the header to sort by it.
 
 Targets show up in **View** next to the item (read-only in the app) and are
 included in the JSON export. They live in `data/targets/`, separate from your
@@ -206,7 +212,8 @@ nothing saved.
 ### Managing equipment
 
 The equipment grid shows everything captured for the current character.
-**View** opens a read-only detail popup; **Remove** deletes an item from the
+The status line below it shows the newest event; **Show log** opens the full
+log. **View** opens a read-only detail popup; **Remove** deletes an item from the
 character file (with confirmation, unless YOLO Mode is on). The **Vision
 Provider** status box shows connectivity plus live activity
 (Capturing / Processing / Error), and **Recheck** re-tests the provider.

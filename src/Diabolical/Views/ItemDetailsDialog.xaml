@@ -17,8 +17,37 @@
         <!-- Upgrade goals for this item's category, beside the item for comparison. -->
         <DockPanel Grid.Column="1" Margin="0,12,12,12">
             <TextBlock Text="Target" DockPanel.Dock="Top" Margin="0,4"/>
-            <TextBox x:Name="TargetTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"/>
+            <Border Background="{StaticResource ControlBackgroundBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <StackPanel>
+                        <TextBlock x:Name="TargetMessageText" TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedTextBrush}"/>
+                        <ItemsControl x:Name="TargetList" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,16">
+                                        <Border Background="{StaticResource AccentBrush}" CornerRadius="3" Padding="6,1"
+                                                HorizontalAlignment="Left">
+                                            <TextBlock Text="{Binding Rank}" FontWeight="Bold"/>
+                                        </Border>
+                                        <TextBlock x:Name="Reason" Text="{Binding Reason}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                   FontStyle="Italic" Foreground="{StaticResource MutedTextBrush}"/>
+                                        <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                                 AcceptsReturn="True" BorderThickness="0" Background="Transparent"
+                                                 Padding="0" Margin="-2,6,0,0"/>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Reason}" Value="">
+                                            <Setter TargetName="Reason" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
         </DockPanel>
 
         <Grid Grid.Column="0" Margin="12">

@@ -38,6 +38,14 @@
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
     </Style>
 
+    <!-- The app-wide light TextBlock color also reaches tooltips, so they need a dark background. -->
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="{StaticResource PanelBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="MaxWidth" Value="400"/>
+    </Style>
+
     <!-- GroupBox: default Aero2 chrome ignores Background/BorderBrush, so it's retemplated
          as a simple bordered panel with the header floating over the top border line. -->
     <Style TargetType="GroupBox">

@@ -92,7 +92,7 @@ public class GearTargetMcpToolsTests : IDisposable
             { "base": { "rarity": "Mythic", "uniqueName": "Example Idol", "itemType": "Amulet", "ancestral": true },
               "affixes": [ { "text": "Dexterity", "greaterAffix": true }, { "text": "Attack Speed", "greaterAffix": false } ],
               "tempers": ["Damage Over Time"], "masterwork": "Max rank (25)", "power": "",
-              "source": "Example source", "notes": "Example notes" }
+              "source": "Example source", "notes": "Example notes", "priority": 1, "priorityReason": "" }
             """), saved));
 
         await _sut.ClearSlotTarget("MyBarb", "amulet");
@@ -263,27 +263,27 @@ public class GearTargetMcpToolsTests : IDisposable
     }
 
     [Fact]
-    public void Formatter_ShowsEveryTargetInTheCategory()
+    public void Formatter_ShowsTheWholeTarget()
     {
-        Assert.Equal("No target set", GearTargetFormatter.Format([]));
-
         var updated = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
         var date = updated.ToLocalTime().ToString("yyyy-MM-dd");
-        var text = GearTargetFormatter.Format(
-        [
-            new GearTarget
-            {
-                Base = new GearTargetBase { Rarity = "Mythic", UniqueName = "Example Idol", ItemType = "Amulet", Ancestral = true },
-                Affixes = [new ItemAffix { Text = "Dexterity", GreaterAffix = true }, new ItemAffix { Text = "Attack Speed" }],
-                Tempers = ["Damage Over Time"],
-                UpdatedAt = updated,
-            },
-            new GearTarget { Base = new GearTargetBase { Rarity = "Any" }, UpdatedAt = updated },
-        ]);
+        var target = new GearTarget
+        {
+            Base = new GearTargetBase { Rarity = "Mythic", UniqueName = "Example Idol", ItemType = "Amulet", Ancestral = true },
+            Affixes = [new ItemAffix { Text = "Dexterity", GreaterAffix = true }, new ItemAffix { Text = "Attack Speed" }],
+            Tempers = ["Damage Over Time"],
+            Priority = 2,
+            PriorityReason = "Example reason",
+            UpdatedAt = updated,
+        };
 
         Assert.Equal(
-            "1. Example Idol - Ancestral Mythic Amulet\n  GA  Dexterity\n  -  Attack Speed\nTemper: Damage Over Time\n" +
-            $"Updated {date}\n\n2. Any item\nUpdated {date}",
-            text.ReplaceLineEndings("\n"));
+            "Example Idol - Ancestral Mythic Amulet\n  GA  Dexterity\n  -  Attack Speed\nTemper: Damage Over Time\n" +
+            $"Updated {date}",
+            GearTargetFormatter.Format(target).ReplaceLineEndings("\n"));
+        Assert.Equal("#2 Example Idol - Ancestral Mythic Amulet\nExample reason",
+            GearTargetFormatter.FormatSummary(target).ReplaceLineEndings("\n"));
+        Assert.Equal("#1 Any item", GearTargetFormatter.FormatSummary(
+            new GearTarget { Base = new GearTargetBase { Rarity = "Any" }, Priority = 1 }));
     }
 }

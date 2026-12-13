@@ -43,16 +43,25 @@
 
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="5*"/>
-                <RowDefinition Height="5*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <GroupBox Grid.Row="0" Header="Equipment" Margin="0,0,0,12">
                 <DataGrid x:Name="EquipmentDataGrid" Margin="4" AutoGenerateColumns="False"
                           CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True"
-                          HeadersVisibility="Column" GridLinesVisibility="Horizontal">
+                          HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                          Sorting="EquipmentDataGrid_Sorting">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Slot" Width="100" Binding="{Binding Slot}"/>
+                        <!-- Best upgrade rank among the category's Gear Targets; blank when it has none. -->
+                        <DataGridTextColumn x:Name="PriorityColumn" Header="Priority" Width="70" Binding="{Binding Priority}">
+                            <DataGridTextColumn.CellStyle>
+                                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                    <Setter Property="ToolTip" Value="{Binding PriorityToolTip}"/>
+                                </Style>
+                            </DataGridTextColumn.CellStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="Name" Width="*" Binding="{Binding Name}"/>
                         <DataGridTextColumn Header="Rarity" Width="90" Binding="{Binding Rarity}"/>
                         <DataGridTextColumn Header="Quality" Width="90" Binding="{Binding Quality}"/>
@@ -76,7 +85,16 @@
             </GroupBox>
 
             <GroupBox Grid.Row="1" Header="Status">
-                <ListBox x:Name="StatusList" Margin="4"/>
+                <DockPanel Margin="8,4,8,8">
+                    <!-- Collapsed by default: newest event on one line. The toggle opens the full log. -->
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button x:Name="ToggleLogButton" DockPanel.Dock="Right" Margin="8,0,0,0" MinWidth="110"
+                                Content="Show log" Click="ToggleLogButton_Click"/>
+                        <TextBlock x:Name="LatestStatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <ListBox x:Name="StatusList" Height="170" Margin="0,8,0,0" Visibility="Collapsed"
+                             DisplayMemberPath="Text" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                </DockPanel>
             </GroupBox>
         </Grid>
         </DockPanel>

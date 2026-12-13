@@ -12,7 +12,7 @@ namespace Diabolical.Views;
 /// list's "View" button. "Copy JSON" serializes just this item (with its slot inlined) via
 /// ItemDatabaseService.SerializeItem, for handing a single piece of gear to an AI assistant
 /// without exporting the whole character. The Target panel shows the upgrade goals saved over
-/// MCP for the item's category, read fresh each time the dialog opens.
+/// MCP for the item's category, highest-ranked first, read fresh each time the dialog opens.
 /// </summary>
 public partial class ItemDetailsDialog : Window
 {
@@ -52,14 +52,20 @@ public partial class ItemDetailsDialog : Window
     {
         try
         {
-            var targets = (await targetService.LoadAsync(characterName)).Targets.GetValueOrDefault(_slot.ToLowerInvariant());
-            TargetTextBox.Text = GearTargetFormatter.Format(targets ?? []);
+            var targets = (await targetService.LoadAsync(characterName)).Targets.GetValueOrDefault(_slot.ToLowerInvariant()) ?? [];
+            TargetList.ItemsSource = targets.OrderBy(target => target.Priority)
+                .Select(target => new TargetCard($"#{target.Priority}", target.PriorityReason, GearTargetFormatter.Format(target)))
+                .ToList();
+            TargetMessageText.Text = GearTargetFormatter.NoTarget;
+            TargetMessageText.Visibility = targets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            TargetTextBox.Text = $"Targets file can't be read: {ex.Message}";
+            TargetMessageText.Text = $"Targets file can't be read: {ex.Message}";
         }
     }
+
+    private sealed record TargetCard(string Rank, string Reason, string Details);
 
     private void CopyJsonButton_Click(object sender, RoutedEventArgs e)
     {
