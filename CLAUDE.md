@@ -66,6 +66,12 @@ for comparison), so they never drive a design or prompt decision.
   Does not play on failure/cancel, to avoid noise during misfires. No
   bundled licensed audio asset needed — a small synthesized tone (or
   `SystemSounds.Asterisk` as a trivial fallback) is enough for hobby scope.
+- **Status log is collapsible** — collapsed by default to one line that
+  shows the newest event, with a toggle to expand it into the full
+  scrolling log (a few lines tall, not half the window). The equipment
+  list gets the rest of the window height, since ten slots plus a seal
+  and six charms no longer fit beside a large log. Expanded/collapsed
+  only lasts for the session (no setting).
 
 ## MCP Server
 - Hosted **inside the running app** with the official MCP C# SDK
@@ -1086,6 +1092,10 @@ instance will fail.
     row's category's targets; blank when none) and the item details
     Target panel shows each target's rank and reason. The gear list
     picks up MCP target writes without a restart.
+  - **Collapsible status log** (J, same pass): with the Talisman slots
+    the gear list ran out of room next to a status log that took half the
+    window. The log now collapses to its newest line by default; see UX
+    Feedback.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list

@@ -64,9 +64,20 @@ upgrade?" at a glance: over MCP, and in the app's main gear list.
    - **Item details Target panel:** show each target's rank as a small
      badge ("#1") with the reason under it.
    - J explicitly does NOT want a separate upgrade-plan view.
+6. **Collapsible status log (J, same UI pass).** With the seal and six
+   charms the gear list runs out of room: today the status log takes
+   about half the window and the list scrolls after ~12 rows. Make the
+   log collapsed by default: one line showing the newest event, plus a
+   toggle (chevron or "Show log (N)") that expands it to the full
+   scrolling log, capped at a modest height (roughly 6-8 lines) and
+   scrolled to the newest entry. The equipment list takes all the freed
+   height and grows with the window. New events update the collapsed
+   line as they arrive. An error event may tint that line so a failure
+   is noticeable while collapsed (nice extra). The expanded state lasts
+   for the session only; no setting.
 
 ## Out of scope
-Editing priority in the app, priority for scanned items themselves,
+A persisted log setting or a log file, editing priority in the app, priority for scanned items themselves,
 placeholder rows for slots that have a target but no scanned item (see
 Open Decisions), per-slot rankings, High/Medium/Low labels.
 
@@ -87,6 +98,9 @@ Open Decisions), per-slot rankings, High/Medium/Low labels.
   rank the existing targets and add one more at #1. Check the ranks shift,
   the Priority column updates without a restart and sorts both ways, and
   the Target panel shows rank and reason.
+- The log starts collapsed showing the newest event, expands and
+  collapses, and the gear list shows every slot plus six charms without
+  scrolling at the default window size (or close to it).
 
 Update CLAUDE.md (Decisions Log, MCP Server, README's upgrade-targets
 notes) with anything implementation changes or surfaces, and flag back
