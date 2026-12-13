@@ -162,6 +162,25 @@ public class ItemDatabaseService
     }
 
     /// <summary>
+    /// Stores the class of an already saved character. Does nothing for a blank class, so a
+    /// stored one is never lost to an empty box, or for a character without a file yet. A
+    /// corrupted file throws instead of being overwritten.
+    /// </summary>
+    public async Task SetClassAsync(string characterName, string characterClass, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(characterClass)
+            || ResolveCharacterName(characterName) is not { } name
+            || await LoadExistingAsync(name, cancellationToken) is not { } character)
+        {
+            return;
+        }
+
+        character.Character = name;
+        character.Class = characterClass.Trim();
+        await SaveAsync(character, cancellationToken);
+    }
+
+    /// <summary>
     /// Loads the character, removes a single named item from an equipment category if
     /// present (dropping the category entirely once it's empty), and saves the whole file
     /// back — every other item is left as-is. Counterpart to UpsertItemAsync for the

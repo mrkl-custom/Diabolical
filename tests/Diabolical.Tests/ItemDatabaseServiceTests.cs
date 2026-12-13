@@ -321,4 +321,25 @@ public class ItemDatabaseServiceTests : IDisposable
         Assert.False(helmElement.GetProperty("transfigured").GetBoolean());
         Assert.True(helmElement.GetProperty("modifiable").GetBoolean());
     }
+
+    [Fact]
+    public async Task SetClassAsync_StoresClassAndIgnoresBlank()
+    {
+        await _sut.UpsertItemAsync("MyBarb", "helm", new EquipmentItem { Name = "Hat" });
+
+        await _sut.SetClassAsync("mybarb", " Barbarian ");
+        await _sut.SetClassAsync("MyBarb", "  ");
+
+        var reloaded = await _sut.LoadAsync("MyBarb");
+        Assert.Equal("Barbarian", reloaded.Class);
+        Assert.Single(reloaded.Equipment["helm"]);
+    }
+
+    [Fact]
+    public async Task SetClassAsync_UnknownCharacter_CreatesNothing()
+    {
+        await _sut.SetClassAsync("Nobody", "Rogue");
+
+        Assert.Empty(_sut.ListCharacterNames());
+    }
 }

@@ -49,6 +49,10 @@ public partial class MainWindow : Window
     private string _shownName = "";
     private CharacterEquipment? _shownCharacter;
     private int _targetsLoadVersion;
+
+    // What the class box was last filled with, to tell a class the user typed from a leftover one.
+    private string _filledClass = "";
+    private bool _refreshingCharacterList;
     private readonly ProviderStatusPresenter _statusPresenter;
     private bool _yoloMode;
     private McpServerHost? _mcpServer;
@@ -247,8 +251,18 @@ public partial class MainWindow : Window
     private void RefreshCharacterList()
     {
         var selected = CharacterComboBox.Text;
+
+        // Replacing the list deselects and reselects; that isn't the user switching character.
+        _refreshingCharacterList = true;
         CharacterComboBox.ItemsSource = _databaseService.ListCharacterNames();
         CharacterComboBox.Text = selected;
+        _refreshingCharacterList = false;
+    }
+
+    private void FillClass(string characterClass)
+    {
+        _filledClass = characterClass;
+        ClassTextBox.Text = characterClass;
     }
 
     private async void OnCaptureCompleted(byte[] imageBytes) => await ProcessCaptureAsync(imageBytes);
@@ -313,6 +327,7 @@ public partial class MainWindow : Window
         var character = await _databaseService.UpsertItemAsync(characterName, slot, item, characterClass);
 
         RefreshCharacterList();
+        FillClass(character.Class);
         await ShowCharacterAsync(characterName, character);
         AppendStatus($"Saved '{item.Name}' to {characterName}'s {slot} slot.");
         SetActivity(ActivityState.Idle);
@@ -466,13 +481,25 @@ public partial class MainWindow : Window
 
     private async void CharacterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (CharacterComboBox.SelectedItem is not string name)
+        if (_refreshingCharacterList)
         {
             return;
         }
 
+        if (CharacterComboBox.SelectedItem is not string name)
+        {
+            // A new name is being typed: the previous character's class doesn't belong to it.
+            FillClass("");
+            return;
+        }
+
         var character = await _databaseService.LoadAsync(name);
-        ClassTextBox.Text = character.Class;
+        if (!Equals(CharacterComboBox.SelectedItem, name))
+        {
+            return;
+        }
+
+        FillClass(character.Class);
         await ShowCharacterAsync(name, character);
     }
 
@@ -485,8 +512,29 @@ public partial class MainWindow : Window
             return;
         }
 
+        var typedClass = ClassTextBox.Text.Trim();
+        if (typedClass == _filledClass)
+        {
+            typedClass = "";
+        }
+
+        try
+        {
+            await _databaseService.SetClassAsync(name, typedClass);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            AppendStatus($"Couldn't save the class for '{name}': {ex.Message}", isError: true);
+        }
+
         var character = await _databaseService.LoadAsync(name);
-        ClassTextBox.Text = character.Class;
+        FillClass(character.Class);
+        if (typedClass.Length > 0 && character.Class.Length == 0)
+        {
+            // A new character has no file until its first item is saved, which stores this too.
+            ClassTextBox.Text = typedClass;
+        }
+
         RefreshCharacterList();
         CharacterComboBox.Text = name;
         await ShowCharacterAsync(name, character);
