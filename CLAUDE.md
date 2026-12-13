@@ -846,8 +846,8 @@ instance will fail.
   Changes decided in the design chat:
   - **`horadric: bool` and `talismanSet: string` added to
     `EquipmentItem`/`ParsedItemExtraction`** (J's call over a prompt-only
-    option). Season 16 Horadric items carry one green Horadric line tied
-    to a Talisman set, and Charms belong to Talisman sets; making both
+    option). Season 16 Horadric items carry one Horadric line (gold star
+    bullet, green set-name text) tied to a Talisman set, and Charms belong to Talisman sets; making both
     explicit lets an AI assistant reason about set counts without
     re-parsing free text. Both default to empty/false so older character
     files deserialize unchanged. Horadric items are seasonal for now; if
@@ -1167,6 +1167,34 @@ instance will fail.
   - Verified with the harness running the real `MainWindow` on a copy of
     real data.
 
+- **Greater Affix false positives fixed** (S16-3, 2026-12-13; prompt and
+  parser change in commit `62cde48`, verified afterwards). A real Horadric
+  amulet capture had its enchanted line and its Horadric line flagged as
+  Greater Affixes next to the one real one.
+  - **Bullet list matches the real tooltip:** `enchant-swirl` added, and
+    `green-horadric` (from S16-2) replaced by `gold-star`. Only
+    `orange-sunburst` is ever a Greater Affix; the others are ruled out by
+    name.
+  - **Cross-check is now a field:** the model writes `nameSunbursts` (the
+    glyph count after the item name) before the affixes, and the checklist
+    requires exactly that many GA lines. Extraction-only, ignored by the
+    app, like `bullet`.
+  - **Parser backstop:** `ExtractionJsonParser` clears `greaterAffix` on
+    any "Set count to" line.
+  - **Verified on `qwen3-vl:8b-instruct`** with the reference capture
+    through the real `OllamaVisionService` at the app's 1280px size: 6
+    affixes in order, GA only on "x35% Vulnerable Damage Multiplier", and
+    the raw model output was already right without the backstop. ~5.2k
+    prompt + ~0.4k output tokens, inside `num_ctx` 8192.
+  - **Not airtight:** over 25 crop/size variants of that capture, 23 were
+    right (the old prompt: 3). Both misses flagged the enchanted line while
+    `nameSunbursts` correctly said 1, so the model doesn't reliably obey
+    its own count. It also never answers `enchant-swirl`; it calls that
+    icon a grey diamond, which gives the right flag anyway. Describing the
+    icons' size and brightness in more detail changed nothing, so it was
+    not kept. Only this one tooltip was tested, so items with no GA or
+    several are unchecked.
+
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list
   has rows only for scanned items, so a ranked target for, say, an empty
@@ -1178,20 +1206,21 @@ instance will fail.
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.
-- **Horadric/Talisman set extraction is unverified against real Season
-  16 screenshots** (S16-2). The prompt's guidance was written from the
-  handoff's description, not a live capture. Specifically open: the
-  exact wording/position of a set name on a Charm tooltip, whether any
-  Seal ever names one set of its own (vs. always listing several).
-  Revisit once J has captured a set Charm and a Seal.
-  **Partly answered 2026-12-12** by a real Horadric amulet capture
-  (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): extraction of
-  `horadric`, `talismanSet` and the set-count line works. The Horadric
-  line's bullet is NOT green: it's the same gold star as the Imprinted
-  legendary-power line right below it, and only the set name text is
-  green ("+1 Set count to Spellbound Steel."). The model wrongly flagged
-  that line and an enchanted (reroll-icon) affix as Greater Affixes; fix
-  in `handoffs/s16-3-greater-affix-false-positives.md`.
+- **Set Charm and Seal extraction is unverified against real Season 16
+  screenshots** (S16-2). Still open: the exact wording/position of a set
+  name on a Charm tooltip, and whether any Seal ever names one set of its
+  own (vs. always listing several). Revisit once J has captured a set
+  Charm and a Seal. The Horadric item part is answered by a real amulet
+  capture (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): the
+  Horadric line's bullet is the same gold star as the Imprinted line
+  below it, only the set name is green, and extraction of `horadric`,
+  `talismanSet` and the set-count line works (see the S16-3 Decisions Log
+  entry). Horadric weapon/armor lines, which are worded differently, have
+  not been captured yet.
+- **Flag a Greater Affix count mismatch in the app?** (S16-3) The parser
+  could compare `nameSunbursts` with the number of GA lines and have the
+  Review dialog warn when they differ. That would have caught both
+  remaining misses. Not built; worth it if wrong flags keep showing up.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
