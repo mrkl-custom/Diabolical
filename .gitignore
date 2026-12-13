@@ -3,6 +3,7 @@ obj/
 *.user
 data/characters/*.json
 data/exports/*.json
+data/targets/*.json
 appsettings.local.json
 BACKLOG.md
 .vs/

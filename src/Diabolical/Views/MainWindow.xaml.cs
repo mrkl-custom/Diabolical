@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private IVisionService? _visionService;
     private AppSettings? _settings;
     private readonly ItemDatabaseService _databaseService = new();
+    private readonly GearTargetService _targetService;
     private readonly DispatcherTimer _providerStatusTimer;
     private readonly ObservableCollection<string> _statusMessages = new();
     private readonly ProviderStatusPresenter _statusPresenter;
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _targetService = new GearTargetService(GearTargetService.DefaultDirectory, _databaseService);
 
         StatusList.ItemsSource = _statusMessages;
         _databaseService.Warning += AppendStatus;
@@ -78,7 +80,7 @@ public partial class MainWindow : Window
             if (settings.Mcp.Enabled)
             {
                 // Status callbacks arrive on Kestrel threads; hop to the UI thread.
-                _mcpServer = new McpServerHost(settings.Mcp, ItemDatabaseService.DefaultDataDirectory,
+                _mcpServer = new McpServerHost(settings.Mcp, ItemDatabaseService.DefaultDataDirectory, GearTargetService.DefaultDirectory,
                     message => Dispatcher.BeginInvoke(() => AppendStatus(message)));
                 var server = _mcpServer;
                 _ = Task.Run(server.StartAsync);
@@ -276,7 +278,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new ItemDetailsDialog(row.Slot, row.Item) { Owner = this };
+        var dialog = new ItemDetailsDialog(row.Slot, row.Item, CurrentCharacterName, _targetService) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -393,7 +395,15 @@ public partial class MainWindow : Window
         }
 
         var character = await _databaseService.LoadAsync(name);
-        return ItemDatabaseService.Serialize(character);
+        try
+        {
+            return await _targetService.SerializeWithTargetsAsync(name, character);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            AppendStatus($"Export failed: '{name}'s targets file can't be read. Fix or delete it in data/targets. {ex.Message}");
+            return null;
+        }
     }
 
     protected override void OnClosed(EventArgs e)

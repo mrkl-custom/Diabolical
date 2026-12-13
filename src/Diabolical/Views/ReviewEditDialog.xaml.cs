@@ -3,6 +3,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Diabolical.Models;
+using Diabolical.Services;
 
 namespace Diabolical.Views;
 
@@ -17,8 +18,7 @@ public partial class ReviewEditDialog : Window
     /// (e.g. "glvoes") doesn't silently create a junk category capped at 1 item. Still
     /// editable (IsEditable="True" in XAML) so a game patch adding a new slot doesn't
     /// require a rebuild.</summary>
-    private static readonly string[] KnownSlots =
-        { "helm", "chest", "gloves", "pants", "boots", "weapon", "ring", "amulet", "seal", "charm" };
+    private static readonly IReadOnlyList<string> KnownSlots = ItemDatabaseService.Categories;
 
     public string Slot { get; private set; } = string.Empty;
     public EquipmentItem Item { get; private set; } = new();

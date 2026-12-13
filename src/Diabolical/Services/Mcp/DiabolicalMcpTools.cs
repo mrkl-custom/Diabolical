@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Diabolical.Models;
 using ModelContextProtocol;
@@ -15,15 +16,28 @@ public sealed class McpActivityLog(Action<string> write)
 }
 
 /// <summary>
-/// The MCP server's three read-only tools (CLAUDE.md "MCP Server"). Plain methods over
-/// <see cref="ItemDatabaseService"/>, so they can be unit tested without starting Kestrel.
-/// Output reuses ItemDatabaseService's serializers so it matches Export and Quick Copy.
+/// The MCP server's tools (CLAUDE.md "MCP Server"): three read the scanned gear, three
+/// read/write Gear Targets. Scanned gear is never written from here. Plain methods over
+/// <see cref="ItemDatabaseService"/> and <see cref="GearTargetService"/>, so they can be unit
+/// tested without starting Kestrel. Output reuses their serializers so it matches Export and
+/// Quick Copy.
 /// Failures throw <see cref="McpException"/>, whose message the SDK hands to the caller
 /// as a tool error.
 /// </summary>
 [McpServerToolType]
-public sealed class DiabolicalMcpTools(ItemDatabaseService database, McpActivityLog log)
+public sealed class DiabolicalMcpTools(ItemDatabaseService database, GearTargetService targetStore, McpActivityLog log)
 {
+    /// <summary>Sent to every client on connect. Field-level guidance lives in the tool descriptions.</summary>
+    public const string ServerInstructions =
+        "Diabolical holds Diablo 4 gear scanned from the user's game (read-only) and per-slot upgrade targets that " +
+        "you maintain. Targets are your own planning notes for this user. Read a slot's target before suggesting " +
+        "upgrades for it. When you and the user settle on a new goal for a slot, save it with set_slot_target; " +
+        "clear it with clear_slot_target when the goal is met or dropped. get_equipment returns the scanned items " +
+        "and the targets together: compare them line by line.";
+
+    private const string SlotDescription =
+        "Equipment category: helm, chest, gloves, pants, boots, amulet, ring, weapon, seal or charm.";
+
     private static readonly JsonSerializerOptions SummaryOptions = new() { WriteIndented = true };
 
     [McpServerTool(Name = "list_characters", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -57,18 +71,20 @@ public sealed class DiabolicalMcpTools(ItemDatabaseService database, McpActivity
 
     [McpServerTool(Name = "get_equipment", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
-        "Returns one Diablo 4 character's full saved gear as JSON: { character, class, lastUpdated, equipment }, " +
+        "Returns one Diablo 4 character's full saved gear as JSON: { character, class, lastUpdated, equipment, targets }, " +
         "where equipment maps each category (helm, chest, gloves, pants, boots, amulet, ring, weapon, seal, charm) " +
         "to an array of items with name, itemType, rarity, quality, itemPower, masterworkingQuality, affixes " +
         "(text + greaterAffix), specialEffects, sockets, transfigured, modifiable, horadric and talismanSet. " +
-        "Categories with nothing captured are absent. This is the same JSON as the app's Export.")]
+        "Categories with nothing captured are absent. targets maps the same categories to the upgrade goals saved with " +
+        "set_slot_target ({} when there are none). This is the same JSON as the app's Export.")]
     public async Task<string> GetEquipment(
         [Description("Character name, as returned by list_characters (case-insensitive).")] string character,
         CancellationToken cancellationToken = default)
     {
         log.Write($"MCP: get_equipment({character})");
         var loaded = await LoadAsync(character, cancellationToken);
-        return ItemDatabaseService.Serialize(loaded);
+        return await WithTargetErrorsAsync(character,
+            () => targetStore.SerializeWithTargetsAsync(character, loaded, cancellationToken));
     }
 
     [McpServerTool(Name = "get_slot", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -78,7 +94,7 @@ public sealed class DiabolicalMcpTools(ItemDatabaseService database, McpActivity
         "ring (up to 2), weapon (up to 4) and charm (up to 6) can return several items; other categories return one.")]
     public async Task<string> GetSlot(
         [Description("Character name, as returned by list_characters (case-insensitive).")] string character,
-        [Description("Equipment category: helm, chest, gloves, pants, boots, amulet, ring, weapon, seal or charm.")] string slot,
+        [Description(SlotDescription)] string slot,
         CancellationToken cancellationToken = default)
     {
         log.Write($"MCP: get_slot({character}, {slot})");
@@ -95,19 +111,138 @@ public sealed class DiabolicalMcpTools(ItemDatabaseService database, McpActivity
         return ItemDatabaseService.SerializeItems(key, items);
     }
 
-    /// <summary>
-    /// Resolves the name against existing files only. Matching against the listed names (not
-    /// building a path from raw input) also keeps a name like "..\x" from leaving the data folder.
-    /// </summary>
+    [McpServerTool(Name = "get_targets", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Returns a Diablo 4 character's upgrade targets as JSON: { character, lastUpdated, targets }, where targets maps " +
+        "each category to an array of goals in the shape set_slot_target takes, plus an updatedAt. An entry's position in " +
+        "its array is its index. Targets are not paired with specific scanned items. When the character has no targets, " +
+        "the answer also has an example showing what a good one looks like (an illustration, not a recommendation).")]
+    public async Task<string> GetTargets(
+        [Description("Character name, as returned by list_characters (case-insensitive).")] string character,
+        CancellationToken cancellationToken = default)
+    {
+        log.Write($"MCP: get_targets({character})");
+        var name = ResolveCharacter(character);
+        var targets = await WithTargetErrorsAsync(name, () => targetStore.LoadAsync(name, cancellationToken));
+
+        var node = JsonSerializer.SerializeToNode(targets, SummaryOptions)!.AsObject();
+        if (targets.Targets.Values.All(list => list.Count == 0))
+        {
+            node["example"] = JsonNode.Parse(ExampleTarget);
+        }
+
+        return node.ToJsonString(SummaryOptions);
+    }
+
+    [McpServerTool(Name = "set_slot_target", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Saves one upgrade target for a Diablo 4 character's slot, creating it or replacing an existing one completely " +
+        "(fields you leave out end up empty, they are not kept from the old target). Use it when you and the user settle " +
+        "on what to chase next in that slot. Only the planning notes change; scanned gear is never touched. " +
+        "Returns the category's targets after the change and the index that was written.")]
+    public async Task<string> SetSlotTarget(
+        [Description("Character name, as returned by list_characters (case-insensitive).")] string character,
+        [Description(SlotDescription)] string slot,
+        [Description("The complete target. Text values are free-form; only the field names and base.rarity are checked.")] GearTargetInput target,
+        [Description(
+            "0-based position within the category. Omit it for single-item categories (their one target is replaced). " +
+            "For ring (max 2), weapon (max 4) and charm (max 6), omit it to add a target, or pass it to replace one.")] int? index = null,
+        CancellationToken cancellationToken = default)
+    {
+        log.Write($"MCP: set_slot_target({character}, {slot})");
+        var name = ResolveCharacter(character);
+        var (written, targets) = await WithTargetErrorsAsync(name,
+            () => targetStore.SetAsync(name, slot,
+                target?.ToGearTarget() ?? throw new GearTargetException("target is required."), index, cancellationToken));
+        return SerializeChange(name, slot, written, targets);
+    }
+
+    [McpServerTool(Name = "clear_slot_target", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description(
+        "Deletes upgrade targets from one slot of a Diablo 4 character, for when a goal is met or dropped. " +
+        "Scanned gear is never touched. Returns the targets left in the category; later ones move down one index.")]
+    public async Task<string> ClearSlotTarget(
+        [Description("Character name, as returned by list_characters (case-insensitive).")] string character,
+        [Description(SlotDescription)] string slot,
+        [Description("0-based position of the target to delete. Omit it to delete every target in the category.")] int? index = null,
+        CancellationToken cancellationToken = default)
+    {
+        log.Write($"MCP: clear_slot_target({character}, {slot})");
+        var name = ResolveCharacter(character);
+        var remaining = await WithTargetErrorsAsync(name,
+            () => targetStore.ClearAsync(name, slot, index, cancellationToken));
+        return SerializeChange(name, slot, null, remaining);
+    }
+
+    /// <summary>Deliberately made-up names, so it can't be mistaken for advice or copied as a real goal.</summary>
+    private const string ExampleTarget = """
+        {
+          "slot": "helm",
+          "target": {
+            "base": { "rarity": "Legendary", "uniqueName": "", "itemType": "Helm", "ancestral": true },
+            "affixes": [
+              { "text": "Maximum Life", "greaterAffix": true },
+              { "text": "Cooldown Reduction", "greaterAffix": false }
+            ],
+            "tempers": ["Example Temper Line"],
+            "masterwork": "Max rank (25)",
+            "power": "Aspect of Illustration",
+            "source": "Where it most likely drops or how it is crafted",
+            "notes": "Why this is the goal, what the current item lacks, and any wanted gems or runeword."
+          }
+        }
+        """;
+
+    private static string SerializeChange(string character, string slot, int? index, List<GearTarget> targets)
+    {
+        var node = new JsonObject { ["character"] = character, ["slot"] = slot.Trim().ToLowerInvariant() };
+        if (index is not null)
+        {
+            node["index"] = index;
+        }
+
+        node["targets"] = JsonSerializer.SerializeToNode(targets, SummaryOptions);
+        return node.ToJsonString(SummaryOptions);
+    }
+
+    /// <summary>Turns the targets store's failures into tool errors the caller can act on.</summary>
+    private static async Task<T> WithTargetErrorsAsync<T>(string character, Func<Task<T>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (GearTargetException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+        catch (JsonException ex)
+        {
+            throw new McpException(
+                $"'{character}'s targets file is corrupted and was left untouched; the user has to fix or delete it " +
+                $"in data/targets. {ex.Message}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new McpException($"'{character}'s targets file couldn't be accessed; try again. {ex.Message}");
+        }
+    }
+
+    private string ResolveCharacter(string character)
+    {
+        if (database.ResolveCharacterName(character) is { } match)
+        {
+            return match;
+        }
+
+        var names = database.ListCharacterNames();
+        var known = names.Count == 0 ? "none (no characters saved yet)" : string.Join(", ", names);
+        throw new McpException($"No saved character named '{character}'. Known characters: {known}.");
+    }
+
     private async Task<CharacterEquipment> LoadAsync(string character, CancellationToken cancellationToken)
     {
-        var names = database.ListCharacterNames();
-        var match = names.FirstOrDefault(n => string.Equals(n, character.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (match is null)
-        {
-            var known = names.Count == 0 ? "none (no characters saved yet)" : string.Join(", ", names);
-            throw new McpException($"No saved character named '{character}'. Known characters: {known}.");
-        }
+        var match = ResolveCharacter(character);
 
         try
         {

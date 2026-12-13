@@ -88,7 +88,7 @@ copy appsettings.example.json appsettings.local.json
   "Hotkey":          { "Modifiers": "Control+Alt", "Key": "D" },  // capture & save
   "QuickCopyHotkey": { "Modifiers": "Control+Alt", "Key": "C" },  // capture to clipboard
   "YoloMode": false,
-  "Mcp": { "Enabled": false, "Port": 47474 }  // read-only MCP server, see below
+  "Mcp": { "Enabled": false, "Port": 47474 }  // MCP server for AI assistants, see below
 }
 ```
 
@@ -159,7 +159,8 @@ build questions.
 ### Letting an AI assistant read your gear (MCP)
 
 Instead of copy-pasting, Diabolical can serve your saved equipment to an
-MCP-capable assistant while the app is running. It's read-only and only
+MCP-capable assistant while the app is running. Scanned gear is read-only; the
+assistant can only write its own upgrade targets (below). The server only
 listens on `127.0.0.1` (not reachable from your network). Turn it on in
 `appsettings.local.json`:
 
@@ -176,12 +177,24 @@ Restart Diabolical; the status list shows
   needs Node.js), in `claude_desktop_config.json`:
   ```json
   { "mcpServers": { "diabolical": {
-      "command": "npx", "args": ["mcp-remote", "http://127.0.0.1:47474/mcp"] } } }
+      "command": "npx", "args": ["-y", "mcp-remote", "http://127.0.0.1:47474/mcp", "--transport", "http-only"] } } }
   ```
 
-Tools: `list_characters`, `get_equipment(character)`,
+Gear tools: `list_characters`, `get_equipment(character)`,
 `get_slot(character, slot)`. Ask e.g. "Using diabolical, what rings is
 Ruusunen wearing?"
+
+#### Upgrade targets
+
+The assistant can also save what you're chasing next in each slot, so any
+assistant sees your current gear and the goal side by side. Ask e.g. "Plan my
+next amulet upgrade and save it as a target." Tools: `get_targets(character)`,
+`set_slot_target(character, slot, target, index?)`,
+`clear_slot_target(character, slot, index?)`.
+
+Targets show up in **View** next to the item (read-only in the app) and are
+included in the JSON export. They live in `data/targets/`, separate from your
+scanned gear.
 
 ### Quick Copy
 
@@ -201,9 +214,11 @@ Provider** status box shows connectivity plus live activity
 ## Data & privacy
 
 - Everything is stored locally: character JSON under `data/characters/`,
-  exports under `data/exports/`. Both are gitignored, as is
+  upgrade targets under `data/targets/`, exports under `data/exports/`. All
+  are gitignored, as is
   `appsettings.local.json`.
-- The optional MCP server listens on `127.0.0.1` only and is read-only.
+- The optional MCP server listens on `127.0.0.1` only. It can write upgrade
+  targets, never scanned gear.
 - The only outbound network traffic is the cropped screenshot sent to your configured
   vision provider — Google's API if you chose Gemini, or your own machine if
   you chose Ollama.

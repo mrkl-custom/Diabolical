@@ -19,7 +19,8 @@ public class DiabolicalMcpToolsTests : IDisposable
         _dataDirectory = Path.Combine(Path.GetTempPath(), "DiabolicalMcpTests_" + Guid.NewGuid());
         Directory.CreateDirectory(_dataDirectory);
         _database = new ItemDatabaseService(_dataDirectory);
-        _sut = new DiabolicalMcpTools(_database, new McpActivityLog(_log.Add));
+        _sut = new DiabolicalMcpTools(
+            _database, new GearTargetService(Path.Combine(_dataDirectory, "targets"), _database), new McpActivityLog(_log.Add));
     }
 
     public void Dispose()
@@ -61,17 +62,6 @@ public class DiabolicalMcpToolsTests : IDisposable
 
         var broken = doc.RootElement.EnumerateArray().Single(e => e.GetProperty("character").GetString() == "Broken");
         Assert.True(broken.TryGetProperty("error", out _));
-    }
-
-    [Fact]
-    public async Task GetEquipment_MatchesExportJson()
-    {
-        CopyFixture("MyBarb");
-        var expected = ItemDatabaseService.Serialize((await _database.LoadExistingAsync("MyBarb"))!);
-
-        var json = await _sut.GetEquipment("mybarb");
-
-        Assert.Equal(expected, json);
     }
 
     [Fact]

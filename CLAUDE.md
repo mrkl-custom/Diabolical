@@ -118,7 +118,9 @@ for comparison), so they never drive a design or prompt decision.
   character lists the known ones; unknown/empty slot lists the slots that
   have items (for target tools: lists all valid categories); a corrupted
   file says so; a bad `rarity` lists the allowed values; an out-of-range
-  `index` says the category's capacity.
+  `index` says the category's capacity. Clearing a slot that has no
+  targets is an error too. Arguments of the wrong JSON type (e.g. an
+  affix as a plain string) say what didn't match.
 - Status list: one line on start (with URL), one on failure (e.g. port in
   use — the rest of the app keeps working), one per tool call (write
   calls name the character and slot).
@@ -387,6 +389,7 @@ Diabolical/
 │       │   ├── ExtractionJsonParser.cs
 │       │   ├── ItemDatabaseService.cs     # read/write character JSON
 │       │   ├── GearTargetService.cs       # read/write data/targets/ (Gear Targets)
+│       │   ├── GearTargetFormatter.cs     # targets as text for the item details Target panel
 │       │   ├── ProviderStatusPresenter.cs # connectivity/activity status text, UI-free
 │       │   ├── ClipboardHelper.cs         # Clipboard.SetText with a flake retry
 │       │   ├── HotkeyManager.cs           # global hotkey registration
@@ -395,11 +398,13 @@ Diabolical/
 │       │   ├── DarkTitleBar.cs
 │       │   └── Mcp/
 │       │       ├── DiabolicalMcpTools.cs  # gear read tools + target read/write tools (Kestrel-free, unit tested)
+│       │       ├── GearTargetInput.cs     # set_slot_target's argument + its field descriptions
 │       │       └── McpServerHost.cs       # background Kestrel host, loopback-only
 │       │
 │       ├── Models/
 │       │   ├── EquipmentItem.cs
 │       │   ├── CharacterEquipment.cs
+│       │   ├── GearTarget.cs              # targets file model
 │       │   ├── ParsedItemExtraction.cs
 │       │   ├── ItemExtractionResult.cs
 │       │   ├── ItemRarity.cs
@@ -1007,6 +1012,36 @@ instance will fail.
     instead of the draft's `MythicUnique`, to match scanned `rarity`;
     multi-item categories hold up to the gear capacity of targets,
     addressed by optional `index`; no `sockets` field.
+
+- **Gear Targets implemented** (MCP-2, 2026-12-13). What the spec left
+  open, as built:
+  - **One code path for Export and `get_equipment`:**
+    `GearTargetService.SerializeWithTargetsAsync` →
+    `ItemDatabaseService.Serialize(character, targets)`. A corrupted
+    targets file therefore fails both, with a message pointing at
+    `data/targets`, rather than quietly returning gear without goals.
+    `get_slot` still works in that case.
+  - **Replacing is complete, not a merge:** fields left out of
+    `set_slot_target` end up empty. The tool description says so.
+  - **No gaps:** targets are positional, so an `index` past the end of the
+    list is rejected, and clearing one moves later ones down. Both write
+    tools return the category's targets after the change.
+  - **Strict frame:** unknown field names are rejected by name at every
+    level. `updatedAt` is the one exception: accepted and ignored, so a
+    target read with `get_targets` can be edited and sent back.
+  - **Wrong argument types** fail inside the SDK before the tool runs, and
+    it only answers "An error occurred invoking ...". A call-tool filter in
+    `McpServerHost` turns that into a message naming the bad field.
+  - **Concurrency:** one process-wide lock covers reads and
+    read-modify-writes, since the UI and the MCP host have separate
+    service instances. Writes go to a temp file, then swap.
+  - Caps: 4000 characters per text, 50 affixes/tempers.
+  - The Target panel sits beside the item (the dialog is wider, 760), so
+    current and wanted can be compared.
+  - Verified over real HTTP with the non-elevated harness (copy of real
+    data): instructions on connect, schema descriptions, all target tools,
+    error paths, and the rendered dialog. Not yet verified: the elevated
+    app itself with Claude Code or Claude Desktop connected.
 
 ## Open Decisions (not yet finalized)
 - **`sockets` wish field on Gear Targets?** (MCP-2) Currently a wanted

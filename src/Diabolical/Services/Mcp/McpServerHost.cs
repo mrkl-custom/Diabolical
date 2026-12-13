@@ -1,14 +1,16 @@
 using System.Net;
+using System.Text.Json;
 using Diabolical.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 
 namespace Diabolical.Services.Mcp;
 
 /// <summary>
-/// Hosts the read-only MCP server (Streamable HTTP, stateless) on a background Kestrel
+/// Hosts the MCP server (Streamable HTTP, stateless) on a background Kestrel
 /// instance at http://127.0.0.1:{port}/mcp. Never touches WPF: everything it reports goes
 /// through the <c>status</c> callback, which the caller marshals to the UI thread.
 /// </summary>
@@ -18,13 +20,15 @@ public sealed class McpServerHost : IAsyncDisposable
 
     private readonly int _port;
     private readonly string _dataDirectory;
+    private readonly string _targetsDirectory;
     private readonly Action<string> _status;
     private WebApplication? _app;
 
-    public McpServerHost(McpSettings settings, string dataDirectory, Action<string> status)
+    public McpServerHost(McpSettings settings, string dataDirectory, string targetsDirectory, Action<string> status)
     {
         _port = settings.Port;
         _dataDirectory = dataDirectory;
+        _targetsDirectory = targetsDirectory;
         _status = status;
     }
 
@@ -50,11 +54,31 @@ public sealed class McpServerHost : IAsyncDisposable
             builder.Services.AddHostFiltering(options =>
                 options.AllowedHosts = ["127.0.0.1", "localhost", "[::1]"]);
 
-            builder.Services.AddSingleton(new ItemDatabaseService(_dataDirectory));
+            var database = new ItemDatabaseService(_dataDirectory);
+            builder.Services.AddSingleton(database);
+            builder.Services.AddSingleton(new GearTargetService(_targetsDirectory, database));
             builder.Services.AddSingleton(new McpActivityLog(_status));
             builder.Services
-                .AddMcpServer(options => options.ServerInfo = new() { Name = "diabolical", Version = "1.0.0" })
+                .AddMcpServer(options =>
+                {
+                    options.ServerInfo = new() { Name = "diabolical", Version = "1.1.0" };
+                    options.ServerInstructions = DiabolicalMcpTools.ServerInstructions;
+                })
                 .WithHttpTransport(options => options.Stateless = true)
+                .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (request, cancellationToken) =>
+                {
+                    try
+                    {
+                        return await next(request, cancellationToken);
+                    }
+                    catch (Exception ex) when (ex is JsonException or ArgumentException)
+                    {
+                        // Arguments of the wrong type fail before the tool runs, and the SDK would
+                        // only say "an error occurred". Name the problem so the caller can fix it.
+                        var reason = (ex as JsonException ?? ex.InnerException as JsonException ?? ex).Message;
+                        throw new McpException($"Arguments don't match the tool's input schema. {reason}");
+                    }
+                }))
                 .WithTools<DiabolicalMcpTools>();
 
             var app = builder.Build();
@@ -63,7 +87,7 @@ public sealed class McpServerHost : IAsyncDisposable
 
             await app.StartAsync();
             _app = app;
-            _status($"MCP server listening on {Url} (read-only).");
+            _status($"MCP server listening on {Url} (gear read-only, targets writable).");
         }
         catch (Exception ex)
         {

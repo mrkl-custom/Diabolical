@@ -25,6 +25,13 @@ public class ItemDatabaseService
         new(StringComparer.OrdinalIgnoreCase) { ["weapon"] = 4, ["ring"] = 2, ["charm"] = 6 };
     private const int DefaultCategoryCapacity = 1;
 
+    /// <summary>Every equipment category, in display order. Gear and Gear Targets share these.</summary>
+    public static readonly IReadOnlyList<string> Categories =
+        ["helm", "chest", "gloves", "pants", "boots", "weapon", "ring", "amulet", "seal", "charm"];
+
+    public static int GetCapacity(string category) =>
+        CategoryCapacities.GetValueOrDefault(category, DefaultCategoryCapacity);
+
     private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
 
     private readonly string _dataDirectory;
@@ -143,7 +150,7 @@ public class ItemDatabaseService
         else
         {
             items.Add(item);
-            var capacity = CategoryCapacities.GetValueOrDefault(slot, DefaultCategoryCapacity);
+            var capacity = GetCapacity(slot);
             while (items.Count > capacity)
             {
                 items.RemoveAt(0);
@@ -203,11 +210,23 @@ public class ItemDatabaseService
     }
 
     /// <summary>
-    /// Serializes a character with the same formatting used on disk, so the export
-    /// flow (clipboard/file) matches what SaveAsync would have written.
+    /// The saved character matching this name case-insensitively, or null. Matching against the
+    /// listed names (not building a path from raw input) also keeps a name like "..\x" from
+    /// leaving the data folder.
     /// </summary>
-    public static string Serialize(CharacterEquipment character) =>
-        JsonSerializer.Serialize(character, SerializerOptions);
+    public string? ResolveCharacterName(string name) =>
+        ListCharacterNames().FirstOrDefault(n => string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Serializes a character for an AI assistant: the same shape as on disk, plus its Gear
+    /// Targets as a top-level "targets" object, which the equipment file itself never holds.
+    /// </summary>
+    public static string Serialize(CharacterEquipment character, CharacterTargets targets)
+    {
+        var node = JsonSerializer.SerializeToNode(character, SerializerOptions)!.AsObject();
+        node["targets"] = JsonSerializer.SerializeToNode(targets.Targets, SerializerOptions);
+        return node.ToJsonString(SerializerOptions);
+    }
 
     /// <summary>
     /// Serializes a single equipped item standalone (for the item details popup's "Copy
