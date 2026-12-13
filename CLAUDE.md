@@ -28,7 +28,9 @@ over robustness, scalability, or high-availability concerns.
 6. **Export** — From the UI, export a character's equipment JSON to the
    clipboard or to a standalone file, for handing off to an AI assistant
    as context. This is the actual point of the app, so it should be a
-   one-click/one-command action, not buried in a menu.
+   one-click/one-command action, not buried in a menu. The export carries
+   the character's Gear Targets alongside the equipment (a top-level
+   `targets` object), the same JSON `get_equipment` returns over MCP.
 7. **Quick Copy (alternate flow)** — A second global hotkey drag-selects
    a tooltip the same way as the main capture flow, sends it to the same
    configured vision provider, and copies the raw extracted item JSON
@@ -79,11 +81,12 @@ for comparison), so they never drive a design or prompt decision.
   - `list_characters` — `[{ character, class, lastUpdated }]` for every
     saved character (an unreadable file is listed with an `error` field
     rather than failing the whole call).
-  - `get_equipment(character)` — the whole character, same JSON as Export
-    (`ItemDatabaseService.Serialize`), plus a top-level `targets` object
-    (category → array of targets, same shape as `get_targets`) next to
-    `equipment`, so one call gives the assistant "current vs. wanted".
-    `targets` is `{}` when the character has none.
+  - `get_equipment(character)` — the whole character, exactly the same
+    JSON as Export: the scanned character (`ItemDatabaseService.Serialize`)
+    plus a top-level `targets` object (category → array of targets, same
+    shape as `get_targets`) next to `equipment`, so one call gives the
+    assistant "current vs. wanted". `targets` is `{}` when the character
+    has none.
   - `get_slot(character, slot)` — a JSON array of the category's items,
     each in the Quick Copy / "Copy JSON" slot-inlined shape
     (`ItemDatabaseService.SerializeItems` → same node builder as
@@ -988,8 +991,12 @@ instance will fail.
   - **`affixes` mirror the scanned item's shape** for line-by-line
     comparison.
   - **Tools:** `get_targets`, `set_slot_target`, `clear_slot_target`;
-    `get_equipment` returns targets inline. `get_slot` and Export are
-    unchanged.
+    `get_equipment` returns targets inline. `get_slot` is unchanged.
+  - **Export includes targets too** (J: "the targets are fairly useless
+    if they're not known"), so Export and `get_equipment` stay the
+    identical JSON and an assistant without MCP still sees the goals.
+    The equipment file itself never holds targets; they're merged in at
+    export/serialize time.
   - **Guidance lives in the server**, not in user setup: MCP server
     instructions, detailed tool/parameter descriptions, and an example
     returned when a character has no targets yet. It guides, it doesn't
@@ -1002,11 +1009,9 @@ instance will fail.
     addressed by optional `index`; no `sockets` field.
 
 ## Open Decisions (not yet finalized)
-- **Gear Targets in Export?** (MCP-2) Export (clipboard/file) still
-  carries scanned gear only; targets reach an assistant through MCP.
-  Adding them to Export would change the export contract, so it waits for
-  J. Likewise a `sockets` wish field on targets (currently `notes`), if
-  gem/runeword goals turn out to matter.
+- **`sockets` wish field on Gear Targets?** (MCP-2) Currently a wanted
+  gem/runeword goes in `notes`; add a field only if socket goals turn out
+  to matter.
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.

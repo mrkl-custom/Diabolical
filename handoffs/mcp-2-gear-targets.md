@@ -48,9 +48,11 @@ shows them. Scanned gear stays read-only over MCP.
    Annotate the write tools honestly (not read-only, destructive since
    they overwrite/delete, closed-world). Status line per call naming
    character and slot.
-3. **`get_equipment` returns targets inline** as a top-level `targets`
-   object next to `equipment` (`{}` when none). `get_slot` and Export
-   stay exactly as they are.
+3. **`get_equipment` and Export both include targets** as a top-level
+   `targets` object next to `equipment` (`{}` when none), and stay the
+   identical JSON as each other (one code path builds it). Targets are
+   merged in at serialize time; the equipment file never holds them.
+   `get_slot` stays exactly as it is.
 4. **Guidance for the assistant, built into the server** (this is the
    part that makes the feature work without J setting anything up):
    - **MCP server instructions** sent on connect. Intent, roughly: "Diabolical
@@ -75,8 +77,8 @@ shows them. Scanned gear stays read-only over MCP.
    when the dialog opens. No editing, no new main-window controls.
 
 ## Out of scope
-Writing scanned gear over MCP, editing targets in the app, targets in
-Export (Open Decision), a `sockets` field on targets, validation against
+Writing scanned gear over MCP, editing targets in the app, a `sockets`
+field on targets, validation against
 D4 game data, target history/versioning, search.
 
 ## Constraints
@@ -84,8 +86,8 @@ D4 game data, target history/versioning, search.
 - Tool logic stays testable without Kestrel. Unit tests against a temp
   data directory: set/get/clear round trip, replace vs. append vs. full
   multi-item category, bad slot, bad rarity, bad index, unknown
-  character, corrupted targets file, `get_equipment` with and without
-  targets, the empty-character `example`, and that no write ever changes
+  character, corrupted targets file, `get_equipment` and Export with and
+  without targets (and identical to each other), the empty-character `example`, and that no write ever changes
   a file in `data/characters/`.
 
 ## Verification
@@ -93,7 +95,8 @@ D4 game data, target history/versioning, search.
 - With the app running, from Claude Code (`claude mcp add` per CLAUDE.md):
   confirm the server instructions arrive, ask the assistant to plan an
   amulet upgrade and save it as a target, then check `get_equipment`
-  shows it inline and the item details Target panel shows it.
+  shows it inline, Export (clipboard and file) carries it, and the item
+  details Target panel shows it.
 - Sanity-check the shape against the worked example in CLAUDE.md's
   Gear Targets section (J's BiS amulet: Blood-Mad Idol, Ancestral Mythic,
   GA on all four affixes, Damage Over Time temper, max masterwork). Don't
