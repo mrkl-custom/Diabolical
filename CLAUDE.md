@@ -72,6 +72,20 @@ for comparison), so they never drive a design or prompt decision.
   list gets the rest of the window height, since ten slots plus a seal
   and six charms no longer fit beside a large log. Expanded/collapsed
   only lasts for the session (no setting).
+- **Gear list grouping and sorting** (UI-1, a trial) — two independent
+  controls, BI-tool style:
+  - **Group by** dropdown above the list: None, Slot category (default;
+    Armor = helm/chest/gloves/pants/boots, Weapons, Jewelry =
+    amulet/ring, Talisman = seal/charm), Rarity (Mythic down to Common),
+    Quality (Ancestral, Normal), Target (Ranked, then No target). One
+    level only; each group has a collapsible header with a row count;
+    groups keep that fixed order whatever the sort.
+  - **Sort**: column headers sort rows within each group, with an arrow
+    on the sorted header. Default order is game order (helm, chest,
+    gloves, pants, boots, weapon, amulet, ring, seal, charm).
+  - Group by, sort and collapsed groups last for the session only.
+  - The Export buttons stay visible however long the Vision Provider
+    status text gets.
 
 ## MCP Server
 - Hosted **inside the running app** with the official MCP C# SDK
@@ -1123,6 +1137,17 @@ instance will fail.
   - Verified with a harness running the real `MainWindow` and MCP server
     on a copy of real data (including a targets file from before ranks).
     Not yet verified: the elevated app with Claude connected.
+
+- **Gear list grouping and sorting** (J, 2026-12-13; handoff UI-1, a
+  trial: "worth at least trying out in practice"). Rows sorted
+  alphabetically by slot scattered weapons/pants and split the seal from
+  the charms. A first proposal (a "By slot" / "By priority" View switch)
+  was replaced before approval by independent Group by and Sort
+  controls, so grouping never blocks a priority sort: Group by None or
+  Target + sort by Priority answers "what's next". One grouping level
+  only (~17 rows), session-only state, WPF's built-in collection-view
+  grouping. Same pass: sort arrows on headers, and Export buttons no
+  longer get pushed out by a long Vision Provider status message.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list
