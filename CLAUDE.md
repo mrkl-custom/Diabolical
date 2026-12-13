@@ -39,7 +39,9 @@ over robustness, scalability, or high-availability concerns.
 8. **MCP server (alternate read path)** — while the app runs with
    `Mcp.Enabled`, an AI assistant (Claude Code, Claude Desktop) can read
    saved equipment directly over MCP instead of the user exporting and
-   pasting JSON. Read-only; see MCP Server below.
+   pasting JSON. Scanned gear is read-only over MCP; the only thing an
+   assistant can write is the separate per-slot Gear Targets store (see
+   MCP Server and Gear Targets below).
 
 No fallback LLM providers needed (hobby scope) — if a provider is
 rate-limited, just wait and retry.
@@ -72,26 +74,53 @@ for comparison), so they never drive a design or prompt decision.
   `/mcp` → `http://127.0.0.1:47474/mcp`. No bind-address setting, no
   auth. Host-header filtering (loopback names only) blocks DNS-rebinding
   requests from a browser.
-- **Exactly three read-only tools** (`Services/Mcp/DiabolicalMcpTools.cs`):
+- **Six tools** (`Services/Mcp/DiabolicalMcpTools.cs`). Three read the
+  scanned gear, three read/write Gear Targets:
   - `list_characters` — `[{ character, class, lastUpdated }]` for every
     saved character (an unreadable file is listed with an `error` field
     rather than failing the whole call).
   - `get_equipment(character)` — the whole character, same JSON as Export
-    (`ItemDatabaseService.Serialize`).
+    (`ItemDatabaseService.Serialize`), plus a top-level `targets` object
+    (category → array of targets, same shape as `get_targets`) next to
+    `equipment`, so one call gives the assistant "current vs. wanted".
+    `targets` is `{}` when the character has none.
   - `get_slot(character, slot)` — a JSON array of the category's items,
     each in the Quick Copy / "Copy JSON" slot-inlined shape
     (`ItemDatabaseService.SerializeItems` → same node builder as
     `SerializeItem`). Always an array, even for single-item slots.
+    Unchanged by Gear Targets.
+  - `get_targets(character)` — the character's whole targets file. When
+    it has no targets at all, the answer also carries a short `example`
+    target so the assistant's first write comes out in the right shape.
+  - `set_slot_target(character, slot, target, index?)` — create or
+    replace one target. Writes only to the targets store.
+  - `clear_slot_target(character, slot, index?)` — remove one target, or
+    every target in the category when `index` is omitted.
+- **Writes never touch scanned gear.** The only writable data over MCP is
+  `data/targets/`. Scanned items still change only through capture →
+  review → save, so the "LLM output isn't blindly trusted" step can't be
+  bypassed. Targets are the assistant's own planning notes, so they are
+  not reviewed.
+- **Server instructions:** the server sends MCP `instructions` on
+  connect, a short usage note telling any client what targets are for and
+  when to read/update them (text in the MCP-2 handoff). Tool and
+  parameter descriptions document every target field. Together with the
+  `example` from `get_targets`, that is the whole "how to write a good
+  target" guidance; nothing is enforced beyond the fixed frame below.
 - Character names match existing files case-insensitively and only
   against `ListCharacterNames()` (so no path built from raw input). Reads
   go through `ItemDatabaseService.LoadExistingAsync`, which never creates
   a character and lets corruption surface as an error.
 - Errors come back as MCP tool errors (`isError: true`): unknown
   character lists the known ones; unknown/empty slot lists the slots that
-  have items; a corrupted file says so.
+  have items (for target tools: lists all valid categories); a corrupted
+  file says so; a bad `rarity` lists the allowed values; an out-of-range
+  `index` says the category's capacity.
 - Status list: one line on start (with URL), one on failure (e.g. port in
-  use — the rest of the app keeps working), one per tool call.
-- Out of scope: write tools, search, MCP resources/prompts, a settings UI.
+  use — the rest of the app keeps working), one per tool call (write
+  calls name the character and slot).
+- Out of scope: writes to scanned gear, search, MCP resources/prompts, a
+  settings UI.
 
 **Connecting clients** (default port 47474, endpoint path `/mcp`):
 - Claude Code: `claude mcp add --transport http diabolical
@@ -227,6 +256,87 @@ was needed:
 This reuses `ItemDatabaseService`'s existing category-capacity/merge/evict
 logic as-is (see Decisions Log) — no new storage code path.
 
+## Gear Targets (per-slot upgrade goals)
+A per-character set of "what I want in this slot next" notes, written by
+the AI assistant over MCP (see MCP Server) and shown read-only in the app.
+They let any assistant compare the scanned item against the goal in one
+call, instead of relying on its own chat memory.
+
+**Storage:** one file per character, `data/targets/{characterName}.json`
+(gitignored, like `data/characters/`). Separate directory on purpose:
+`ItemDatabaseService.ListCharacterNames()` lists every `*.json` in
+`data/characters/`, and a broken targets write must never be able to
+touch scan data. A targets file exists only for a character that already
+has an equipment file; character names resolve the same way as the read
+tools (case-insensitive, only against `ListCharacterNames()`). Removing
+gear never touches targets, and vice versa.
+
+```json
+{
+  "character": "MyBarb",
+  "lastUpdated": "2026-12-13T00:00:00Z",
+  "targets": {
+    "amulet": [
+      {
+        "base": {
+          "rarity": "Mythic",
+          "uniqueName": "Blood-Mad Idol",
+          "itemType": "Amulet",
+          "ancestral": true
+        },
+        "affixes": [
+          { "text": "Vulnerable Damage Multiplier", "greaterAffix": true },
+          { "text": "Damage Over Time Multiplier", "greaterAffix": true },
+          { "text": "Dexterity", "greaterAffix": true },
+          { "text": "Attack Speed", "greaterAffix": true }
+        ],
+        "tempers": ["Damage Over Time"],
+        "masterwork": "Max rank (25)",
+        "power": "",
+        "source": "Mythic drop, or the Horadric Cube",
+        "notes": "Own one already with a GA on Vulnerable. Chase GAs on the other three.",
+        "updatedAt": "2026-12-13T00:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+Field notes (the frame is fixed; values are plain text the assistant
+writes, never validated against game data):
+- **Category key** — same category names as `equipment` (`helm`,
+  `chest`, `gloves`, `pants`, `boots`, `amulet`, `ring`, `weapon`,
+  `seal`, `charm`). Each holds an array of targets, capped at the same
+  `ItemDatabaseService.CategoryCapacities` as gear (`ring` 2, `weapon` 4,
+  `charm` 6, everything else 1). Targets are positional within their
+  category but are NOT paired to a specific scanned item; for multi-item
+  categories, `base.itemType`/`uniqueName` and `notes` say which piece a
+  target is about.
+- **`base`** — the only typed part:
+  - `rarity`: `Any | Legendary | Unique | Mythic` (`Mythic` matches the
+    scanned items' `rarity` value, so current and target compare
+    directly). `Any` + a `power` gives a plain "Ancestral amulet with
+    Aspect X" target. Rejected with the allowed list if unknown.
+  - `uniqueName`: the Unique/Mythic's name; `""` otherwise.
+  - `itemType`: as generic as the goal is. Jewelry and armor just say
+    the slot ("Amulet", "Helm"); weapons name the type ("Dagger",
+    "Two-Handed Mace") because the type matters there.
+  - `ancestral`: bool.
+- **`affixes`** — `{ text, greaterAffix }`, the same shape as a scanned
+  item's affixes. `text` is the stat name as the tooltip words it, without
+  roll numbers unless a minimum roll is the point. `greaterAffix: true`
+  means "want this as a GA". For a Unique/Mythic the affixes are fixed by
+  the item, so the list just says which ones should be GA.
+- **`tempers`** — string list of wanted Tempering lines (the anvil-icon
+  lines on a tooltip), kept apart from `affixes`.
+- **`masterwork`**, **`power`** (aspect name for a Legendary; `""` for a
+  Unique/Mythic, whose power is built in), **`source`** (where it most
+  likely comes from), **`notes`** — free text, `""` when unused.
+- **`updatedAt`** (per target) and **`lastUpdated`** (file) are set by
+  the app on write; the assistant never supplies them.
+- No `sockets` field: a wanted gem/runeword goes in `notes` (see Open
+  Decisions).
+
 ## Project Structure
 ```
 Diabolical/
@@ -273,6 +383,7 @@ Diabolical/
 │       │   ├── VisionServiceFactory.cs
 │       │   ├── ExtractionJsonParser.cs
 │       │   ├── ItemDatabaseService.cs     # read/write character JSON
+│       │   ├── GearTargetService.cs       # read/write data/targets/ (Gear Targets)
 │       │   ├── ProviderStatusPresenter.cs # connectivity/activity status text, UI-free
 │       │   ├── ClipboardHelper.cs         # Clipboard.SetText with a flake retry
 │       │   ├── HotkeyManager.cs           # global hotkey registration
@@ -280,7 +391,7 @@ Diabolical/
 │       │   ├── RepoPaths.cs
 │       │   ├── DarkTitleBar.cs
 │       │   └── Mcp/
-│       │       ├── DiabolicalMcpTools.cs  # the three read-only MCP tools (Kestrel-free, unit tested)
+│       │       ├── DiabolicalMcpTools.cs  # gear read tools + target read/write tools (Kestrel-free, unit tested)
 │       │       └── McpServerHost.cs       # background Kestrel host, loopback-only
 │       │
 │       ├── Models/
@@ -303,6 +414,8 @@ Diabolical/
 │
 ├── data/
 │   ├── characters/                        # gitignored — user's actual JSON output
+│   │   └── .gitkeep
+│   ├── targets/                           # gitignored — Gear Targets, written over MCP
 │   │   └── .gitkeep
 │   └── exports/
 │       └── .gitkeep
@@ -364,6 +477,7 @@ instance will fail.
   *.user
   data/characters/*.json
   data/exports/*.json
+  data/targets/*.json
   appsettings.local.json
   .vs/
   .vscode/
@@ -857,7 +971,42 @@ instance will fail.
     Desktop against it (needs a UAC prompt while another instance was
     running).
 
+- **Writable Gear Targets over MCP** (J, 2026-12-13; handoff MCP-2).
+  Per-slot upgrade goals the assistant writes and Diabolical stores and
+  shows, so "what am I chasing in this slot" lives next to the scanned
+  item instead of in one assistant's chat memory (lossy, tied to one
+  client, can't be compared against real gear). Decided:
+  - **Separate store** (`data/targets/`), never mixed into the equipment
+    file, so a write tool can't corrupt scan data. This is the first MCP
+    write path; it reverses "no write tools" from MCP-1 only for targets.
+  - **Fixed frame, freeform values.** `base` (rarity/uniqueName/itemType/
+    ancestral) is the only typed part; J asked for the item type to be
+    separate from affixes and other effects, uniques distinguished, and
+    tempers given their own place. A typed D4 stat catalog (affix IDs,
+    min rolls, drop tables) was rejected: seasonal upkeep, and no code in
+    Diabolical acts on it. The frontier assistant reads text fine.
+  - **`affixes` mirror the scanned item's shape** for line-by-line
+    comparison.
+  - **Tools:** `get_targets`, `set_slot_target`, `clear_slot_target`;
+    `get_equipment` returns targets inline. `get_slot` and Export are
+    unchanged.
+  - **Guidance lives in the server**, not in user setup: MCP server
+    instructions, detailed tool/parameter descriptions, and an example
+    returned when a character has no targets yet. It guides, it doesn't
+    enforce.
+  - **App UI:** read-only Target panel in item details. Editing in the
+    app is a possible later step.
+  - Small calls made in the spec (J can overturn): rarity value `Mythic`
+    instead of the draft's `MythicUnique`, to match scanned `rarity`;
+    multi-item categories hold up to the gear capacity of targets,
+    addressed by optional `index`; no `sockets` field.
+
 ## Open Decisions (not yet finalized)
+- **Gear Targets in Export?** (MCP-2) Export (clipboard/file) still
+  carries scanned gear only; targets reach an assistant through MCP.
+  Adding them to Export would change the export contract, so it waits for
+  J. Likewise a `sockets` wish field on targets (currently `notes`), if
+  gem/runeword goals turn out to matter.
 - **First-run `appsettings.local.json` setup** — manual copy-and-edit of
   `appsettings.example.json` vs. a first-run settings UI. Currently
   manual; revisit if onboarding friction becomes annoying.
