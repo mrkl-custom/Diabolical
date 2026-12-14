@@ -1027,9 +1027,9 @@ instance will fail.
     `initialize`, `tools/list`, all three tools, both error paths, a
     400 for a foreign Host header, connection refused on both LAN
     addresses, and a clean "address already in use" status line. Not yet
-    verified: the elevated app itself and `claude mcp add` / Claude
+    verified then: the elevated app itself and `claude mcp add` / Claude
     Desktop against it (needs a UAC prompt while another instance was
-    running).
+    running). Since confirmed in real use, see the MCP-3 entry.
 
 - **Writable Gear Targets over MCP** (J, 2026-12-13; handoff MCP-2).
   Per-slot upgrade goals the assistant writes and Diabolical stores and
@@ -1092,8 +1092,9 @@ instance will fail.
     current and wanted can be compared.
   - Verified over real HTTP with the non-elevated harness (copy of real
     data): instructions on connect, schema descriptions, all target tools,
-    error paths, and the rendered dialog. Not yet verified: the elevated
-    app itself with Claude Code or Claude Desktop connected.
+    error paths, and the rendered dialog. Not yet verified then: the
+    elevated app itself with Claude Code or Claude Desktop connected. Since
+    confirmed in real use, see the MCP-3 entry.
 
 - **Upgrade priority on Gear Targets** (J, 2026-12-13; handoff MCP-3).
   J: "we need an upgrade priority both on the plan and in the UI".
@@ -1141,7 +1142,8 @@ instance will fail.
     tall when expanded.
   - Verified with a harness running the real `MainWindow` and MCP server
     on a copy of real data (including a targets file from before ranks).
-    Not yet verified: the elevated app with Claude connected.
+    **Confirmed in real use** (J, 2026-12-13): with the elevated app and
+    Claude connected, reading equipment and writing targets both work.
 
 - **Gear list grouping and sorting** (J, 2026-12-13; handoff UI-1, a
   trial: "worth at least trying out in practice"). Rows sorted
@@ -1195,8 +1197,16 @@ instance will fail.
     its own count. It also never answers `enchant-swirl`; it calls that
     icon a grey diamond, which gives the right flag anyway. Describing the
     icons' size and brightness in more detail changed nothing, so it was
-    not kept. Only this one tooltip was tested, so items with no GA or
-    several are unchecked.
+    not kept. Only this one tooltip was tested in that run. Two later
+    live captures (J, 2026-12-13) were both right: a Horadric Seal with no
+    Greater Affix, and an Ancestral Horadric ring with exactly one (the
+    sunburst line flagged, the Horadric line and a swirl-bullet line not).
+    Items with several Greater Affixes are still unchecked.
+- **Quality column shows Greater Affix count** (UI-2, 2026-12-14) — the
+  gear list's Quality column reads `Ancestral (2)` for an Ancestral item
+  with two Greater Affixes, plain `Ancestral` when it has none, `Normal`
+  unchanged. Display only: JSON, MCP output and the Group by/sort Quality
+  axis still use the `quality` value. Handoff: `handoffs/ui-2-quality-greater-affix-count.md`.
 
 ## Open Decisions (not yet finalized)
 - **Targets for a slot with no scanned item** (MCP-3). The gear list
@@ -1212,18 +1222,50 @@ instance will fail.
 - **Set Charm and Seal extraction is unverified against real Season 16
   screenshots** (S16-2). Still open: the exact wording/position of a set
   name on a Charm tooltip, and whether any Seal ever names one set of its
-  own (vs. always listing several). Revisit once J has captured a set
-  Charm and a Seal. The Horadric item part is answered by a real amulet
+  own (vs. always listing several). A real Seal capture (2026-12-13,
+  `handoffs/assets/horadric-seal-tooltip.png`) extracted correctly on a
+  fresh scan: four affixes verbatim, no Greater Affixes (the tooltip has
+  no sunburst, and the round medallion bullets on its two `<Name>:` lines
+  were not flagged), `horadric` true, and `talismanSet` `""`, which is
+  what the rule gives a Seal with lines from more than one group
+  ("Applied Alchemy", grey, and "Spellbound Steel", green). J (2026-12-13, with the
+  Horadric Reroll recipe, whose "does not affect" list shows the round
+  medallion as the Seal affix icon): a Seal always has two base affixes
+  and two Seal affixes; each Seal affix targets a set, both may target the
+  same one, and a "6-slot" Seal's second Seal affix is `+1 Charm Slot`,
+  leaving a single set. So a Seal can name one set; the prompt's Seal rule
+  ("one set of its own") may need to say so. A real Set Charm capture
+  (2026-12-13, Linta of Spellbound Steel) came out right where it
+  matters: name, `Set Charm` type, `talismanSet` and both affixes. Two
+  rough edges: that tooltip was taller than the screen, so the game cut it
+  at a "Scroll Down" prompt, the 5-piece text is incomplete and the
+  prompt's own words ended up in the last `specialEffects` entry; and
+  `specialEffects` also holds the set roster, the "(5/5)" progress line
+  and the "(2) Set:" headers, not only the bonus paragraphs. The
+  progress line is live state the schema otherwise leaves out. No change
+  decided. The Horadric item part is answered by a real amulet
   capture (`handoffs/assets/s16-3-horadric-amulet-tooltip.png`): the
   Horadric line's bullet is the same gold star as the Imprinted line
   below it, only the set name is green, and extraction of `horadric`,
   `talismanSet` and the set-count line works (see the S16-3 Decisions Log
-  entry). Horadric weapon/armor lines, which are worded differently, have
-  not been captured yet.
+  entry). A Horadric boots capture (2026-12-13) shows the
+  weapon/armor Horadric line is a dimmed gold-star `Applied Alchemy:
+  <effect>` line. Confirmed by J (2026-12-13): "Applied Alchemy" is a set name,
+  dimmed because J's Talisman doesn't have that set active. So these boots'
+  `talismanSet` should be "Applied Alchemy"; it came out `""` in the
+  boots scans. The
+  prompt describes only the jewelry form (green set name); the boots also
+  carry an `Imprinted:` line with the same gold star right below it.
+  The model sometimes leaves that Imprinted line in `affixes` (2 of 3
+  scans of one pair of boots). J chose not to add a parser backstop
+  (2026-12-13): ordinary run-to-run inconsistency of the local model,
+  not worth code. Revisit if it keeps happening.
 - **Flag a Greater Affix count mismatch in the app?** (S16-3) The parser
   could compare `nameSunbursts` with the number of GA lines and have the
   Review dialog warn when they differ. That would have caught both
   remaining misses. Not built; worth it if wrong flags keep showing up.
+  Caveat: J runs YOLO Mode, which skips the Review dialog, so a warning
+  there would never be seen; it would also have to go in the status log.
 
 ## Notes for Claude Code
 - This doc reflects design decisions made in a separate planning chat.
