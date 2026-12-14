@@ -16,6 +16,15 @@ public sealed record EquipmentRow(
     /// <summary>First sort key of the Priority column, so blank rows stay last in both directions.</summary>
     public bool HasNoPriority => Priority is null;
 
+    /// <summary>
+    /// Quality as the list shows it: an Ancestral item also gets its Greater Affix count, if any.
+    /// Sorting and grouping use <see cref="Quality"/> itself.
+    /// </summary>
+    public string QualityText =>
+        Quality == ItemQuality.Ancestral && Item.Affixes.Count(affix => affix.GreaterAffix) is > 0 and var count
+            ? $"{Quality} ({count})"
+            : Quality.ToString();
+
     public int SlotOrder => GearListLayout.SlotOrder(Slot);
 
     /// <summary>Rows in game order; items sharing a slot keep their stored order.</summary>

@@ -84,6 +84,9 @@ for comparison), so they never drive a design or prompt decision.
     on the sorted header. Default order is game order (helm, chest,
     gloves, pants, boots, weapon, amulet, ring, seal, charm). The Slot
     header sorts in game order too, so clicking it returns to the default.
+  - The Quality column adds an Ancestral item's Greater Affix count,
+    e.g. `Ancestral (2)`; plain `Ancestral` when it has none (UI-2).
+    Display only: sorting and grouping still use the `quality` value.
   - Group by, sort and collapsed groups last for the session only.
   - The Export buttons stay visible however long the Vision Provider
     status text gets.

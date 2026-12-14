@@ -111,7 +111,7 @@
                         </DataGridTextColumn>
                         <DataGridTextColumn Header="Name" Width="*" Binding="{Binding Name}"/>
                         <DataGridTextColumn Header="Rarity" Width="90" Binding="{Binding Rarity}"/>
-                        <DataGridTextColumn Header="Quality" Width="90" Binding="{Binding Quality}"/>
+                        <DataGridTextColumn Header="Quality" Width="100" Binding="{Binding QualityText}" SortMemberPath="Quality"/>
                         <DataGridTextColumn Header="Item Power" Width="90" Binding="{Binding ItemPower}"/>
                         <DataGridTemplateColumn Header="" Width="70">
                             <DataGridTemplateColumn.CellTemplate>

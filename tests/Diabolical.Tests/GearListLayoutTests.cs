@@ -90,6 +90,21 @@ public class GearListLayoutTests
         Assert.True(grouping.GroupOf(Row("ring")).IsExpanded);
     }
 
+    [Theory]
+    [InlineData(ItemQuality.Ancestral, 2, "Ancestral (2)")]
+    [InlineData(ItemQuality.Ancestral, 0, "Ancestral")]
+    [InlineData(ItemQuality.Normal, 0, "Normal")]
+    [InlineData(ItemQuality.Normal, 1, "Normal")]
+    public void QualityText_CountsGreaterAffixesOnAncestralItemsOnly(ItemQuality quality, int greaterAffixes, string expected)
+    {
+        var affixes = Enumerable.Range(0, greaterAffixes).Select(_ => new ItemAffix { GreaterAffix = true })
+            .Append(new ItemAffix()).ToList();
+        var row = Row(quality: quality) with { Item = new EquipmentItem { Affixes = affixes } };
+
+        Assert.Equal(expected, row.QualityText);
+        Assert.Equal(quality.ToString(), Grouping("Quality").GroupOf(row).Name);
+    }
+
     [Fact]
     public void Rows_AreInGameOrderAndKeepStoredOrderWithinASlot()
     {
